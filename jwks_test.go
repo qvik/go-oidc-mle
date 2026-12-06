@@ -86,7 +86,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				actualEncKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
@@ -123,16 +123,16 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				now := time.Now().UTC()
-				Expect(remoteKeys.Expiry).Should(BeTemporally("<=", now))
+				Expect(remoteKeys.Expiry()).Should(BeTemporally("<=", now))
 
 				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
-				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(1*time.Hour)))
+				Expect(remoteKeys.Expiry()).Should(BeTemporally(">=", now.Add(1*time.Hour)))
 			})
 
 			It("does not refresh the keys if keys are not expired", func() {
@@ -153,22 +153,22 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				now := time.Now().UTC()
-				origExpiry := remoteKeys.Expiry
+				origExpiry := remoteKeys.Expiry()
 
 				// First call
 				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
-				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(59*time.Minute+59*time.Second)))
+				Expect(remoteKeys.Expiry()).Should(BeTemporally(">=", now.Add(59*time.Minute+59*time.Second)))
 
 				// Second call
 				_, err = remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
-				Expect(remoteKeys.Expiry).Should(Equal(origExpiry))
+				Expect(remoteKeys.Expiry()).Should(Equal(origExpiry))
 				Expect(numberOfCalls).To(Equal(1))
 			})
 
@@ -184,7 +184,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
@@ -211,7 +211,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				// Keys are expired, so ByUse will try to refresh and fail
@@ -238,7 +238,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				actualEncKey, err := remoteKeys.ById(ctxWithClient, encKeyId)
@@ -275,16 +275,16 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				now := time.Now().UTC()
-				Expect(remoteKeys.Expiry).Should(BeTemporally("<=", now))
+				Expect(remoteKeys.Expiry()).Should(BeTemporally("<=", now))
 
 				actualSignKey, err := remoteKeys.ById(ctxWithClient, signKeyId)
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
-				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(1*time.Hour)))
+				Expect(remoteKeys.Expiry()).Should(BeTemporally(">=", now.Add(1*time.Hour)))
 			})
 
 			It("returns an error if key cannot be found", func() {
@@ -299,7 +299,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				actualSignKey, err := remoteKeys.ById(ctxWithClient, generateId())
@@ -326,7 +326,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				// Keys are expired, so ById will try to refresh and fail
@@ -354,7 +354,7 @@ var _ = Describe("Jwks tests", func() {
 
 				ctx := context.Background()
 				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
 				const goroutines = 16

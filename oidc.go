@@ -90,7 +90,7 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		return nil, err
 	}
 
-	remoteKeySet, err := providerRemoteKeys(ctx, endpoints.JwksURL)
+	remoteKeySet, err := NewRemoteKeyStore(ctx, endpoints.JwksURL)
 	if err != nil {
 		return nil, err
 	}

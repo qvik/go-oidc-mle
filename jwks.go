@@ -15,13 +15,33 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// RemoteKeyStore Stores OIDC provider's JWKs and caches them for the duration specified in
-// the cache-control header. Keys will be refreshed upon expiry.
+// RemoteKeyStore stores an OIDC provider's JWKs and caches them for the duration
+// specified in the cache-control header. Keys are refreshed upon expiry.
 type RemoteKeyStore struct {
-	jose.JSONWebKeySet
-	JwksURI string
-	Expiry  time.Time
+	keys    []jose.JSONWebKey
+	jwksURI string
+	expiry  time.Time
 	mutex   sync.Mutex
+}
+
+// NewRemoteKeyStore fetches and caches the provider's JWKS from jwksURI.
+func NewRemoteKeyStore(ctx context.Context, jwksURI string) (*RemoteKeyStore, error) {
+	keys, expiry, err := fetchKeys(ctx, jwksURI)
+	if err != nil {
+		return nil, err
+	}
+	return &RemoteKeyStore{
+		keys:    keys,
+		jwksURI: jwksURI,
+		expiry:  expiry,
+	}, nil
+}
+
+// Expiry returns the current cache expiration timestamp of the stored keys.
+func (r *RemoteKeyStore) Expiry() time.Time {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.expiry
 }
 
 // ByUse returns a key from RemoteKeyStore by use. If the keystore contains
@@ -46,9 +66,9 @@ func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) b
 		return nil, err
 	}
 
-	for i := range r.Keys {
-		if match(r.Keys[i]) {
-			key := r.Keys[i]
+	for i := range r.keys {
+		if match(r.keys[i]) {
+			key := r.keys[i]
 			return &key, nil
 		}
 	}
@@ -60,7 +80,7 @@ func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) b
 // 10 minutes. The caller must hold r.mutex.
 func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) error {
 	tenMinutesFromNow := time.Now().UTC().Add(10 * time.Minute)
-	if tenMinutesFromNow.After(r.Expiry) {
+	if tenMinutesFromNow.After(r.expiry) {
 		return r.updateKeys(ctx)
 	}
 	return nil
@@ -69,28 +89,13 @@ func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) error {
 // updateKeys updates the keys and expiration in RemoteKeyStore. The caller
 // must hold r.mutex.
 func (r *RemoteKeyStore) updateKeys(ctx context.Context) error {
-	keys, expiry, err := fetchKeys(ctx, r.JwksURI)
+	keys, expiry, err := fetchKeys(ctx, r.jwksURI)
 	if err != nil {
 		return err
 	}
-	r.Keys = keys
-	r.Expiry = expiry
+	r.keys = keys
+	r.expiry = expiry
 	return nil
-}
-
-// providerRemoteKeys is a convenience method for fetching and unmarshaling
-// the provider JWKS from the jwks_uri. Returns a RemoteKeyStore containing
-// the keys.
-func providerRemoteKeys(ctx context.Context, jwksUri string) (*RemoteKeyStore, error) {
-	keys, expiry, err := fetchKeys(ctx, jwksUri)
-	if err != nil {
-		return nil, err
-	}
-	return &RemoteKeyStore{
-		JSONWebKeySet: jose.JSONWebKeySet{Keys: keys},
-		JwksURI:       jwksUri,
-		Expiry:        expiry,
-	}, nil
 }
 
 // fetchKeys fetches the provider's JWKS from jwks_uri. The function respects
