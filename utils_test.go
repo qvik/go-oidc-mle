@@ -159,7 +159,7 @@ var _ = Describe("utils tests", func() {
 				error:      nil,
 			}
 			ctx := context.Background()
-			ctxWithEncrypter := context.WithValue(ctx, EncrypterContextKey, mock)
+			ctxWithEncrypter := context.WithValue(ctx, encrypterContextKey, mock)
 			enc := jose.ContentEncryption("A256CBC-HS512")
 			alg := jose.KeyAlgorithm(encKeyJwk.Algorithm)
 			options := jose.EncrypterOptions{

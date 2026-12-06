@@ -12,8 +12,7 @@ import (
 // contextKey is a custom type for context keys to avoid collisions.
 type contextKey string
 
-// EncrypterContextKey is the context key for injecting a mock encrypter during testing.
-const EncrypterContextKey contextKey = "EncrypterContextKey"
+const encrypterContextKey contextKey = "encrypterContextKey"
 
 // Scope value that the client uses to request openid connect authentication
 const scopeOpenID string = "openid"
@@ -56,7 +55,7 @@ func newEncrypter(ctx context.Context, key *jose.JSONWebKey, enc jose.ContentEnc
 		return nil, err
 	}
 
-	if e, ok := ctx.Value(EncrypterContextKey).(mockEncrypter); ok {
+	if e, ok := ctx.Value(encrypterContextKey).(mockEncrypter); ok {
 		return &e, nil
 	}
 	return encrypter, nil

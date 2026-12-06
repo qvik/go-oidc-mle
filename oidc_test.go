@@ -1559,7 +1559,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"acr_values": acrValues,
 				"ui_locales": "en",
 			}
-			url, err := client.AuthRequestURL(context.WithValue(contextWithClient, EncrypterContextKey, encrypter), state, opts)
+			url, err := client.AuthRequestURL(context.WithValue(contextWithClient, encrypterContextKey, encrypter), state, opts)
 			Expect(url).To(BeEmpty())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("encrypter.Encrypt() failed"))
