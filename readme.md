@@ -57,7 +57,7 @@ options := map[string]any{
     "ui_locales": "fi",
     "nonce":      nonce,
 }
-url, err := client.AuthRequestURL(state, options)
+url, err := client.AuthRequestURL(ctx, state, options)
 if err != nil {
     log.Fatal("failed to create authorization request url:", err.Error())
 }
@@ -83,7 +83,7 @@ type User struct {
 Exchange the authorization code for an access token and request user info.
 ```go
 var userInfo User
-err = client.HandleCallback(state, nonce, req.URL.Query(), &userInfo)
+err = client.HandleCallback(req.Context(), state, nonce, req.URL.Query(), &userInfo)
 if err != nil {
     log.Fatalln("unable to handle callback:", err.Error())
 }
@@ -100,6 +100,10 @@ log.Println(string(data))
 ```
 
 Congratulations, you've now successfully received the user information you requested.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for notable changes and migration guides.
 
 ## Documentation
 
