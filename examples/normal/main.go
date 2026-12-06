@@ -5,13 +5,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
 
-	"github.com/gofrs/uuid/v5"
 	"github.com/qvik/go-oidc-mle"
 )
 
@@ -113,6 +113,5 @@ func main() {
 }
 
 func generateId() string {
-	id := uuid.Must(uuid.NewV4())
-	return id.String()
+	return rand.Text()
 }

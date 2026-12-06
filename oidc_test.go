@@ -3,6 +3,7 @@ package oidc
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/go-jose/go-jose/v3"
 	"github.com/go-jose/go-jose/v3/jwt"
-	"github.com/gofrs/uuid/v5"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"golang.org/x/oauth2"
@@ -3190,6 +3190,5 @@ func buildSignedJWTToken(key *rsa.PrivateKey, keyId string, claims any) (string,
 }
 
 func generateId() string {
-	id := uuid.Must(uuid.NewV4())
-	return id.String()
+	return rand.Text()
 }
