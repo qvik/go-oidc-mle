@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/qvik/go-oidc-mle"
 )
@@ -38,8 +39,10 @@ func main() {
 	}
 	client := oidc.Must(oidc.NewClient(ctx, &config))
 
-	state := generateId()
-	nonce := generateId()
+	var (
+		mu     sync.Mutex
+		nonces = make(map[string]string)
+	)
 
 	authMethods := []string{
 		"ftn-aktia-auth",
@@ -71,6 +74,8 @@ func main() {
 	// For example: http://localhost:5000/auth/ftn-op-auth
 	http.HandleFunc("/auth/", func(w http.ResponseWriter, r *http.Request) {
 		method := strings.Replace(r.URL.Path, "/auth/", "", 1)
+		state := generateId()
+		nonce := generateId()
 
 		opts := map[string]any{
 			"acr_values": fmt.Sprintf("urn:signicat:oidc:method:%s", method),
@@ -84,12 +89,28 @@ func main() {
 			http.Error(w, body, http.StatusInternalServerError)
 			return
 		}
+		mu.Lock()
+		nonces[state] = nonce
+		mu.Unlock()
 		http.Redirect(w, r, url, http.StatusFound)
 	})
 
 	http.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
+		queryParams := r.URL.Query()
+		state := queryParams.Get("state")
+
+		mu.Lock()
+		nonce, ok := nonces[state]
+		delete(nonces, state)
+		mu.Unlock()
+		if !ok {
+			body := `{"error": "unknown or expired state"}`
+			http.Error(w, body, http.StatusBadRequest)
+			return
+		}
+
 		var userInfo User
-		err := client.HandleCallback(state, nonce, r.URL.Query(), &userInfo)
+		err := client.HandleCallback(state, nonce, queryParams, &userInfo)
 		if err != nil {
 			body := `{"error": "failed to exchange authorization code to token"}`
 			http.Error(w, body, http.StatusInternalServerError)
