@@ -1,15 +1,15 @@
 # Go OIDC MLE
 
-[![GoDoc](https://godoc.org/github.com/qvik/go-oidc-mle?status.svg)](https://godoc.org/github.com/qvik/go-oidc-mle)
+[![Go Reference](https://pkg.go.dev/badge/github.com/qvik/go-oidc-mle.svg)](https://pkg.go.dev/github.com/qvik/go-oidc-mle)
 
-This library wraps [oauth2](https://godoc.org/golang.org/x/oauth2) and [go-oidc](https://godoc.org/github.com/coreos/go-oidc) libraries and implements OIDC authorization code flow with an optional encrypted request object. The Finnish Transport and Communications Agency Traficom mandates message level encryption on electric identification and trust services. More information can be found from the [Regulation 72 on electronic identification and trust services](https://www.traficom.fi/en/regulations#%7B%22query%22%3A%2272%22%2C%22sort%22%3A%7B%22title%22%3A%22ASC%22%7D%2C%22limit%22%3A20%2C%22offset%22%3A0%2C%22filters%22%3A%7B%7D%7D).
+This library wraps [oauth2](https://pkg.go.dev/golang.org/x/oauth2) and [go-oidc](https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc) libraries and implements OIDC authorization code flow with an optional encrypted request object. The Finnish Transport and Communications Agency Traficom mandates message level encryption on electric identification and trust services. More information can be found from the [Regulation 72 on electronic identification and trust services](https://www.traficom.fi/en/regulations#%7B%22query%22%3A%2272%22%2C%22sort%22%3A%7B%22title%22%3A%22ASC%22%7D%2C%22limit%22%3A20%2C%22offset%22%3A0%2C%22filters%22%3A%7B%7D%7D).
 
 - [Regulation 72 on electronic identification and trust services (pdf)](https://www.finlex.fi/data/normit/42947/M72A-2018-EN-v2.pdf)
 - [Explanatory notes to Regulation 72 (pdf)](https://www.finlex.fi/data/normit/42947/M72A-MPS-EN.pdf)
 
 ## Examples
 
-A simplified example implementation of authorization code flow using [Signicat](https://signicat.com) as a provider can be found from [the examples](https://github.com/qvik/go-oidc-mle/blob/master/examples) directory.
+A simplified example implementation of authorization code flow using [Signicat](https://signicat.com) as a provider can be found from [the examples](https://github.com/qvik/go-oidc-mle/blob/main/examples) directory.
 
 To run the example using MLE:
 ```bash
@@ -40,20 +40,20 @@ config := oidc.Config{
 }
 ```
 
-To get started with OIDC, on must initialize the client. In this example we intialize a client that uses message level encryption with the provider.
+To get started with OIDC, one must initialize the client. In this example we initialize a client that uses message level encryption with the provider.
 
 ```go
 ctx := context.Background()
 client := oidc.Must(oidc.NewClientMLE(ctx, &config))
 ```
 
-To create authorization request, one might need to provide some addition options. The example is for Signicat and defines that ftn-op-auth authentication method shall be used and the user interface language is Finnish. The state should be something that is not easy to guess such as UUID.
+To create an authorization request, one might need to provide some additional options. The example is for Signicat and defines that ftn-op-auth authentication method shall be used and the user interface language is Finnish. The state should be something that is not easy to guess such as UUID.
 
 ```go
 state := "oneTimeStateHere"
 nonce := "oneTimeNonceHere"
-options := map[string]string{
-    "acr_values": fmt.Sprintf("urn:signicat:oidc:method:ftn-op-auth"),
+options := map[string]any{
+    "acr_values": "urn:signicat:oidc:method:ftn-op-auth",
     "ui_locales": "fi",
     "nonce":      nonce,
 }
@@ -66,7 +66,7 @@ log.Printf("Authorization URL: %s\n", url)
 
 The next step is to redirect the user to the authorization url. Once the user has completed the authorization process, the service provider will redirect the customer to the redirect_uri that was specified as part of the config.
 
-In the redirect uri handler the request should be validated. Namely, error and error_description query parameters should not be present. In addition, the state should match to the one specified as part of the authorization request. If nonce was specified as part of the authorization request, the id_token should contain the same nonce unmodified. If everything checks out you can proceed to exchanging the authorization code for token. Go-oidc-mle provides a convenience method HandleCallback which validates the request, nonce and state. Alternatively you can do the same manually.
+In the redirect uri handler the request should be validated. Namely, error and error_description query parameters should not be present. In addition, the state should match to the one specified as part of the authorization request. If nonce was specified as part of the authorization request, the id_token should contain the same nonce unmodified. If everything checks out you can proceed to exchanging the authorization code for token. Go-oidc-mle provides a convenience method HandleCallback which validates the request, nonce and state. Alternatively, you can do the same manually.
 
 Define a type for the data you're expecting to receive from the user info endpoint of the service provider. The content depends on the scope that you specified. Once again, the example below is for the scope that we specified in the config for Signicat.
 ```go
@@ -105,8 +105,8 @@ Congratulations, you've now successfully received the user information you reque
 
 Documentation for the libraries go-oidc-mle uses.
 
-- [oauth2](https://godoc.org/golang.org/x/oauth2)
-- [go-oidc](https://godoc.org/github.com/coreos/go-oidc)
+- [oauth2](https://pkg.go.dev/golang.org/x/oauth2)
+- [go-oidc](https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc)
 
 ## Contributing
 
@@ -117,7 +117,7 @@ To run the tests:
 go test -race -coverprofile=coverage.out ./...
 ```
 
-To check the coverity on browser:
+To check the coverage in browser:
 ```bash
 go tool cover -html=coverage.out
 ```
