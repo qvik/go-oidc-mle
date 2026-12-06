@@ -19,7 +19,6 @@ import (
 // the cache-control header. Keys will be refreshed upon expiry.
 type RemoteKeyStore struct {
 	jose.JSONWebKeySet
-	Context context.Context
 	JwksURI string
 	Expiry  time.Time
 	mutex   sync.Mutex
@@ -27,23 +26,23 @@ type RemoteKeyStore struct {
 
 // ByUse returns a key from RemoteKeyStore by use. If the keystore contains
 // multiple keys with same use then first key will be returned.
-func (r *RemoteKeyStore) ByUse(use string) (*jose.JSONWebKey, error) {
-	return r.find(func(key jose.JSONWebKey) bool { return key.Use == use })
+func (r *RemoteKeyStore) ByUse(ctx context.Context, use string) (*jose.JSONWebKey, error) {
+	return r.find(ctx, func(key jose.JSONWebKey) bool { return key.Use == use })
 }
 
 // ById returns a key from RemoteKeyStore by key id. If the RemoteKeyStore
 // contains multiple keys with same id then first matching key is returned.
-func (r *RemoteKeyStore) ById(kid string) (*jose.JSONWebKey, error) {
-	return r.find(func(key jose.JSONWebKey) bool { return key.KeyID == kid })
+func (r *RemoteKeyStore) ById(ctx context.Context, kid string) (*jose.JSONWebKey, error) {
+	return r.find(ctx, func(key jose.JSONWebKey) bool { return key.KeyID == kid })
 }
 
 // find refreshes the keys if needed and returns the first key matching match.
 // The returned key is a copy, so it stays valid after the next refresh.
-func (r *RemoteKeyStore) find(match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, error) {
+func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	if err := r.refreshIfExpiring(); err != nil {
+	if err := r.refreshIfExpiring(ctx); err != nil {
 		return nil, err
 	}
 
@@ -59,18 +58,18 @@ func (r *RemoteKeyStore) find(match func(jose.JSONWebKey) bool) (*jose.JSONWebKe
 
 // refreshIfExpiring refreshes the cached keys if they expire within the next
 // 10 minutes. The caller must hold r.mutex.
-func (r *RemoteKeyStore) refreshIfExpiring() error {
+func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) error {
 	tenMinutesFromNow := time.Now().UTC().Add(10 * time.Minute)
 	if tenMinutesFromNow.After(r.Expiry) {
-		return r.updateKeys()
+		return r.updateKeys(ctx)
 	}
 	return nil
 }
 
 // updateKeys updates the keys and expiration in RemoteKeyStore. The caller
 // must hold r.mutex.
-func (r *RemoteKeyStore) updateKeys() error {
-	keys, expiry, err := fetchKeys(r.Context, r.JwksURI)
+func (r *RemoteKeyStore) updateKeys(ctx context.Context) error {
+	keys, expiry, err := fetchKeys(ctx, r.JwksURI)
 	if err != nil {
 		return err
 	}
@@ -89,7 +88,6 @@ func providerRemoteKeys(ctx context.Context, jwksUri string) (*RemoteKeyStore, e
 	}
 	return &RemoteKeyStore{
 		JSONWebKeySet: jose.JSONWebKeySet{Keys: keys},
-		Context:       ctx,
 		JwksURI:       jwksUri,
 		Expiry:        expiry,
 	}, nil

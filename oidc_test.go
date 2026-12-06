@@ -223,7 +223,7 @@ var _ = Describe("OIDCClient tests", func() {
 			ctx := context.Background()
 			client := Must(NewClient(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
 
-			authUrl, err := client.AuthRequestURL(state, options)
+			authUrl, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, options)
 			Expect(err).To(BeNil())
 
 			parsedUrl, err := url.Parse(authUrl)
@@ -249,7 +249,7 @@ var _ = Describe("OIDCClient tests", func() {
 			ctx := context.Background()
 			client := Must(NewClient(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
 
-			authUrl, err := client.AuthRequestURL(state, options)
+			authUrl, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, options)
 			Expect(err).To(BeNil())
 
 			parsedUrl, err := url.Parse(authUrl)
@@ -274,7 +274,7 @@ var _ = Describe("OIDCClient tests", func() {
 			ctx := context.Background()
 			client := Must(NewClient(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
 
-			_, err := client.AuthRequestURL(state, options)
+			_, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("unknown request option type"))
 		})
@@ -385,7 +385,7 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 
 			code := generateId()
-			oauth2Token, err := client.Exchange(code, options)
+			oauth2Token, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(err).To(BeNil())
 			Expect(oauth2Token).NotTo(BeNil())
 		})
@@ -398,7 +398,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"client_id": "exampleClientId",
 			}
 
-			oauth2Token, err := client.Exchange(code, options)
+			oauth2Token, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to verify signature: "))
 			Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -462,7 +462,7 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 
 			code := generateId()
-			oauth2Token, err := client.Exchange(code, options)
+			oauth2Token, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("no id_token field in oauth2 token"))
 			Expect(oauth2Token).To(BeNil())
@@ -504,7 +504,7 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 
 			code := generateId()
-			oauth2Token, err := client.Exchange(code, options)
+			oauth2Token, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
 			Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -592,7 +592,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"client_id": "exampleClientId",
 			}
 			state := generateId()
-			tokens, err := client.ExchangeWithNonce(state, nonce, options)
+			tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, options)
 			Expect(err).To(BeNil())
 			Expect(tokens.Oauth2Token.Expiry.Unix()).To(Equal(accessTokenClaims.Expiry.Time().Unix()))
 			Expect(tokens.Oauth2Token.TokenType).To(Equal("Bearer"))
@@ -651,7 +651,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"client_id": "exampleClientId",
 			}
 			state := generateId()
-			tokens, err := client.ExchangeWithNonce(state, nonce, options)
+			tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
 			Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -712,7 +712,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 			var userInfo user
 			oauth2Token := oauth2.Token{}
-			err := client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+			err := client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 			Expect(err).To(BeNil())
 			Expect(userInfo.Name).To(Equal("Väinö Tunnistus"))
 			Expect(userInfo.Subject).To(Equal("IY1kAqvxOLMOZBDGuMpG6lcTAi_qJihr"))
@@ -727,7 +727,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 			var userInfo user
 			oauth2Token := oauth2.Token{}
-			err := client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), userInfo)
+			err := client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("unable to marshal claims"))
 		})
@@ -756,7 +756,7 @@ var _ = Describe("OIDCClient tests", func() {
 			client := Must(NewClient(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
 
 			var userInfo user
-			err := client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+			err := client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(`unable to fetch user info: Internal Server Error: {"error": "internal server error"}`))
 		})
@@ -858,7 +858,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, nonce, queryParams, &userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, queryParams, &userInfo)
 			Expect(err).To(BeNil())
 			Expect(userInfo.Name).To(Equal("Väinö Tunnistus"))
 			Expect(userInfo.Subject).To(Equal("IY1kAqvxOLMOZBDGuMpG6lcTAi_qJihr"))
@@ -942,7 +942,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, nonce, queryParams, &userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, queryParams, &userInfo)
 			Expect(userInfo).To(Equal(user{}))
 			Expect(err).NotTo(BeNil())
 			expectedErr := fmt.Sprintf("nonce is not the one specified. expected '%s', got '%s'", nonce, nonMatchingNonce)
@@ -998,7 +998,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err := client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
 			Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -1042,7 +1042,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"state":             {state},
 			}
 			expectedError := fmt.Sprintf("authorization failed. error: %s, description: %s", authErr, authErrDesc)
-			err := client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -1084,7 +1084,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"state": {state},
 			}
 			expectedError := "received state does not match the defined state"
-			err := client.HandleCallback(state2, "", queryParams, userInfo)
+			err := client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state2, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -1123,7 +1123,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"state": {state},
 			}
 			expectedError := "authorization code missing"
-			err := client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -1371,7 +1371,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"acr_values": acrValues,
 				"ui_locales": "en",
 			}
-			url, err := client.AuthRequestURL(state, opts)
+			url, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, opts)
 			Expect(err).To(BeNil())
 			Expect(strings.Contains(url, "https://example.com/oidc/authorize?request=")).To(BeTrue())
 
@@ -1399,7 +1399,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			Expect(err).To(BeNil())
 
 			state := generateId()
-			authURL, err := client.AuthRequestURL(state, nil)
+			authURL, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nil)
 			Expect(err).To(BeNil())
 
 			parsedURL, err := url.Parse(authURL)
@@ -1438,7 +1438,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			Expect(client.requestObjectEnc).To(Equal(jose.A256GCM))
 
 			state := generateId()
-			authURL, err := client.AuthRequestURL(state, nil)
+			authURL, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nil)
 			Expect(err).To(BeNil())
 
 			parsedURL, err := url.Parse(authURL)
@@ -1464,7 +1464,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			client.oauth2Config.Endpoint.AuthURL = "https://example.com/oidc/authorize?prompt=login"
 
 			state := generateId()
-			authURL, err := client.AuthRequestURL(state, nil)
+			authURL, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nil)
 			Expect(err).To(BeNil())
 
 			parsedURL, err := url.Parse(authURL)
@@ -1500,7 +1500,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"acr_values": acrValues,
 				"ui_locales": "en",
 			}
-			url, err := client.AuthRequestURL(state, opts)
+			url, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, opts)
 			Expect(url).To(BeEmpty())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("key not found"))
@@ -1535,7 +1535,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"acr_values": acrValues,
 				"ui_locales": "en",
 			}
-			url, err := client.AuthRequestURL(state, opts)
+			url, err := client.AuthRequestURL(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, opts)
 			Expect(url).To(BeEmpty())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("go-jose/go-jose: unknown/unsupported algorithm"))
@@ -1550,7 +1550,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 			ctx := context.Background()
 			contextWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-			client, err := NewClientMLE(context.WithValue(contextWithClient, EncrypterContextKey, encrypter), &config)
+			client, err := NewClientMLE(contextWithClient, &config)
 			Expect(err).To(BeNil())
 
 			acrValues := "urn:signicat:oidc:method:ftn-op-auth"
@@ -1559,10 +1559,22 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"acr_values": acrValues,
 				"ui_locales": "en",
 			}
-			url, err := client.AuthRequestURL(state, opts)
+			url, err := client.AuthRequestURL(context.WithValue(contextWithClient, EncrypterContextKey, encrypter), state, opts)
 			Expect(url).To(BeEmpty())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("encrypter.Encrypt() failed"))
+		})
+
+		It("uses the per-call context even after the initialization context is canceled", func() {
+			initCtx, cancel := context.WithCancel(context.WithValue(context.Background(), oauth2.HTTPClient, mockClient))
+			client, err := NewClientMLE(initCtx, &config)
+			Expect(err).To(BeNil())
+			cancel()
+
+			reqCtx := context.WithValue(context.Background(), oauth2.HTTPClient, mockClient)
+			authURL, err := client.AuthRequestURL(reqCtx, generateId(), nil)
+			Expect(err).To(BeNil())
+			Expect(authURL).NotTo(BeEmpty())
 		})
 	})
 
@@ -1740,7 +1752,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(err).To(BeNil())
 			Expect(tokens.Oauth2Token.Expiry.UTC().Round(time.Second)).Should(
 				BeTemporally("~", accessTokenClaims.Expiry.Time().UTC().Round(time.Second), time.Second))
@@ -1787,7 +1799,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
@@ -1848,7 +1860,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("no id_token field in oauth2 token"))
@@ -1940,7 +1952,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to parse encrypted id_token: "))
@@ -2029,7 +2041,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to decrypt id_token: "))
@@ -2120,7 +2132,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
-			tokens, err := client.Exchange(code, options)
+			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to verify id_token signature: "))
@@ -2287,7 +2299,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				}
 
 				code := generateId()
-				tokens, err := client.ExchangeWithNonce(code, nonce, options)
+				tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, nonce, options)
 				Expect(err).To(BeNil())
 				Expect(tokens.Oauth2Token.Expiry.Unix()).To(Equal(accessTokenClaims.Expiry.Time().Unix()))
 				Expect(tokens.Oauth2Token.TokenType).To(Equal("Bearer"))
@@ -2387,7 +2399,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				code := generateId()
 				nonce := generateId()
-				tokens, err := client.ExchangeWithNonce(code, nonce, options)
+				tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, nonce, options)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal(fmt.Sprintf("nonce is not the one specified. expected '%s', got '%s'", nonce, idTokenClaims.Nonce)))
 				Expect(tokens).To(BeNil())
@@ -2425,7 +2437,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				}
 
 				code := generateId()
-				tokens, err := client.ExchangeWithNonce(code, nonce, options)
+				tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, nonce, options)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
 				Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -2627,7 +2639,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				var userInfo user
 				oauth2Token := oauth2.Token{}
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).To(BeNil())
 				Expect(userInfo.Name).To(Equal(userInfoClaims.Name))
 				Expect(userInfo.Subject).To(Equal(userInfoClaims.Subject))
@@ -2669,7 +2681,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				client := Must(NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
 
 				var userInfo user
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("unable to fetch user info, received status: Internal Server Error"))
 			})
@@ -2737,7 +2749,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				var userInfo user
 				oauth2Token := oauth2.Token{}
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("unable to decrypt payload: go-jose/go-jose: error in cryptographic primitive"))
 			})
@@ -2767,7 +2779,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				var userInfo user
 				oauth2Token := oauth2.Token{}
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("unable to execute request: Get \"https://example.com/oidc/userinfo\": request failed"))
 			})
@@ -2828,7 +2840,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				var userInfo user
 				oauth2Token := oauth2.Token{}
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("unable to parse encrypted response: go-jose/go-jose/jwt: expected content type to be JWT (cty header)"))
 			})
@@ -2866,7 +2878,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				var userInfo user
 				oauth2Token := oauth2.Token{}
-				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
+				err = client.UserInfo(context.WithValue(ctx, oauth2.HTTPClient, mockClient), oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal(fmt.Sprintf("unable to find key with keyId '%s': key not found", remoteSignKeyId)))
 				Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -3073,7 +3085,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, nonce, queryParams, &userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, queryParams, &userInfo)
 			Expect(err).To(BeNil())
 			Expect(userInfo.Name).To(Equal(userInfoClaims.Name))
 			Expect(userInfo.Subject).To(Equal(userInfoClaims.Subject))
@@ -3142,7 +3154,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, nonce, queryParams, &userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, queryParams, &userInfo)
 			Expect(userInfo).To(Equal(user{}))
 			Expect(err).NotTo(BeNil())
 			expectedErr := fmt.Sprintf("nonce is not the one specified. expected '%s', got '%s'", nonce, nonMatchingNonce)
@@ -3193,7 +3205,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
 			Expect(errors.Unwrap(err)).NotTo(BeNil())
@@ -3213,7 +3225,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"state":             {state},
 			}
 			expectedError := fmt.Sprintf("authorization failed. error: %s, description: %s", authErr, authErrDesc)
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -3231,7 +3243,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"state": {state},
 			}
 			expectedError := "received state does not match the defined state"
-			err = client.HandleCallback(state2, "", queryParams, userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state2, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -3246,7 +3258,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				"state": {state},
 			}
 			expectedError := "authorization code missing"
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err = client.HandleCallback(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})

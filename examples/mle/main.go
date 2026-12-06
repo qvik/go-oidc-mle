@@ -47,7 +47,7 @@ func main() {
 		"ui_locales": "en",
 		"nonce":      nonce,
 	}
-	authReqURL, err := client.AuthRequestURL(state, opts)
+	authReqURL, err := client.AuthRequestURL(ctx, state, opts)
 	if err != nil {
 		log.Fatal("failed to create authorization request url:", err.Error())
 	}
@@ -69,7 +69,7 @@ func main() {
 	}
 
 	var userInfo User
-	err = client.HandleCallback(state, nonce, queryParams, &userInfo)
+	err = client.HandleCallback(ctx, state, nonce, queryParams, &userInfo)
 	if err != nil {
 		log.Fatalln("failed to get user info")
 	}

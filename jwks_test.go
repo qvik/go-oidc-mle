@@ -89,9 +89,9 @@ var _ = Describe("Jwks tests", func() {
 				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
-				actualEncKey, err := remoteKeys.ByUse("enc")
+				actualEncKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
 				Expect(err).To(BeNil())
-				actualSignKey, err := remoteKeys.ByUse("sig")
+				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "sig")
 
 				Expect(err).To(BeNil())
 				Expect(*actualEncKey).To(Equal(expectedKeySet.Keys[1]))
@@ -129,7 +129,7 @@ var _ = Describe("Jwks tests", func() {
 				now := time.Now().UTC()
 				Expect(remoteKeys.Expiry).Should(BeTemporally("<=", now))
 
-				actualSignKey, err := remoteKeys.ByUse("sig")
+				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
 				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(1*time.Hour)))
@@ -160,13 +160,13 @@ var _ = Describe("Jwks tests", func() {
 				origExpiry := remoteKeys.Expiry
 
 				// First call
-				actualSignKey, err := remoteKeys.ByUse("sig")
+				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
 				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(59*time.Minute+59*time.Second)))
 
 				// Second call
-				_, err = remoteKeys.ByUse("sig")
+				_, err = remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).To(BeNil())
 				Expect(remoteKeys.Expiry).Should(Equal(origExpiry))
 				Expect(numberOfCalls).To(Equal(1))
@@ -187,7 +187,7 @@ var _ = Describe("Jwks tests", func() {
 				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
-				actualSignKey, err := remoteKeys.ByUse("enc")
+				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("key not found"))
 				Expect(actualSignKey).To(BeNil())
@@ -215,7 +215,7 @@ var _ = Describe("Jwks tests", func() {
 				Expect(err).To(BeNil())
 
 				// Keys are expired, so ByUse will try to refresh and fail
-				_, err = remoteKeys.ByUse("sig")
+				_, err = remoteKeys.ByUse(ctxWithClient, "sig")
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(ContainSubstring("unable to fetch keys"))
 			})
@@ -241,9 +241,9 @@ var _ = Describe("Jwks tests", func() {
 				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
-				actualEncKey, err := remoteKeys.ById(encKeyId)
+				actualEncKey, err := remoteKeys.ById(ctxWithClient, encKeyId)
 				Expect(err).To(BeNil())
-				actualSignKey, err := remoteKeys.ById(signKeyId)
+				actualSignKey, err := remoteKeys.ById(ctxWithClient, signKeyId)
 
 				Expect(err).To(BeNil())
 				Expect(*actualEncKey).To(Equal(expectedKeySet.Keys[1]))
@@ -281,7 +281,7 @@ var _ = Describe("Jwks tests", func() {
 				now := time.Now().UTC()
 				Expect(remoteKeys.Expiry).Should(BeTemporally("<=", now))
 
-				actualSignKey, err := remoteKeys.ById(signKeyId)
+				actualSignKey, err := remoteKeys.ById(ctxWithClient, signKeyId)
 				Expect(err).To(BeNil())
 				Expect(*actualSignKey).To(Equal(expectedKeySet.Keys[0]))
 				Expect(remoteKeys.Expiry).Should(BeTemporally(">=", now.Add(1*time.Hour)))
@@ -302,7 +302,7 @@ var _ = Describe("Jwks tests", func() {
 				remoteKeys, err := providerRemoteKeys(ctxWithClient, uri)
 				Expect(err).To(BeNil())
 
-				actualSignKey, err := remoteKeys.ById(generateId())
+				actualSignKey, err := remoteKeys.ById(ctxWithClient, generateId())
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("key not found"))
 				Expect(actualSignKey).To(BeNil())
@@ -330,7 +330,7 @@ var _ = Describe("Jwks tests", func() {
 				Expect(err).To(BeNil())
 
 				// Keys are expired, so ById will try to refresh and fail
-				_, err = remoteKeys.ById(signKeyId)
+				_, err = remoteKeys.ById(ctxWithClient, signKeyId)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(ContainSubstring("unable to fetch keys"))
 			})
@@ -365,11 +365,11 @@ var _ = Describe("Jwks tests", func() {
 						defer GinkgoRecover()
 						for i := range iterations {
 							if (g+i)%2 == 0 {
-								key, err := remoteKeys.ByUse("enc")
+								key, err := remoteKeys.ByUse(ctxWithClient, "enc")
 								Expect(err).To(BeNil())
 								Expect(key.KeyID).To(Equal(encKeyId))
 							} else {
-								key, err := remoteKeys.ById(signKeyId)
+								key, err := remoteKeys.ById(ctxWithClient, signKeyId)
 								Expect(err).To(BeNil())
 								Expect(key.KeyID).To(Equal(signKeyId))
 							}
