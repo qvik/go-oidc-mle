@@ -2,8 +2,6 @@ package oidc
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -38,11 +36,9 @@ var _ = Describe("Jwks tests", func() {
 	Describe("RemoteKeyStore", func() {
 		var (
 			signKeyId        string
-			signKey          *rsa.PrivateKey
 			signKeyJwk       *jose.JSONWebKey
 			signKeyMarshaled []byte
 			encKeyId         string
-			encKey           *rsa.PrivateKey
 			encKeyJwk        *jose.JSONWebKey
 			encKeyMarshaled  []byte
 			err              error
@@ -50,9 +46,8 @@ var _ = Describe("Jwks tests", func() {
 
 		BeforeEach(func() {
 			signKeyId = generateId()
-			signKey, _ = rsa.GenerateKey(rand.Reader, 2048)
 			signKeyJwk = &jose.JSONWebKey{
-				Key:          signKey.Public(),
+				Key:          testSignKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        signKeyId,
 				Algorithm:    "RS256",
@@ -63,9 +58,8 @@ var _ = Describe("Jwks tests", func() {
 			Expect(err).To(BeNil())
 
 			encKeyId = generateId()
-			encKey, _ = rsa.GenerateKey(rand.Reader, 2048)
 			encKeyJwk = &jose.JSONWebKey{
-				Key:          encKey.Public(),
+				Key:          testEncKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        encKeyId,
 				Algorithm:    "RSA-OAEP",
@@ -390,9 +384,8 @@ var _ = Describe("Jwks tests", func() {
 	Describe("fetchKeys", func() {
 		It("updates the keys successfully", func() {
 			signKeyId := generateId()
-			signKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			signKeyJwk := &jose.JSONWebKey{
-				Key:          signKey.Public(),
+				Key:          testSignKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        signKeyId,
 				Algorithm:    "RS256",
@@ -403,9 +396,8 @@ var _ = Describe("Jwks tests", func() {
 			Expect(err).To(BeNil())
 
 			encKeyId := generateId()
-			encKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			encKeyJwk := &jose.JSONWebKey{
-				Key:          encKey.Public(),
+				Key:          testEncKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        encKeyId,
 				Algorithm:    "RSA-OAEP",
@@ -508,9 +500,8 @@ var _ = Describe("Jwks tests", func() {
 
 		It("fails when response cache headers cannot be parsed", func() {
 			signKeyId := generateId()
-			signKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			signKeyJwk := &jose.JSONWebKey{
-				Key:          signKey.Public(),
+				Key:          testSignKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        signKeyId,
 				Algorithm:    "RS256",
@@ -521,9 +512,8 @@ var _ = Describe("Jwks tests", func() {
 			Expect(err).To(BeNil())
 
 			encKeyId := generateId()
-			encKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			encKeyJwk := &jose.JSONWebKey{
-				Key:          encKey.Public(),
+				Key:          testEncKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        encKeyId,
 				Algorithm:    "RSA-OAEP",
@@ -554,9 +544,8 @@ var _ = Describe("Jwks tests", func() {
 
 		It("sets the expiration correctly from response cache control headers", func() {
 			signKeyId := generateId()
-			signKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			signKeyJwk := &jose.JSONWebKey{
-				Key:          signKey.Public(),
+				Key:          testSignKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        signKeyId,
 				Algorithm:    "RS256",
@@ -567,9 +556,8 @@ var _ = Describe("Jwks tests", func() {
 			Expect(err).To(BeNil())
 
 			encKeyId := generateId()
-			encKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 			encKeyJwk := &jose.JSONWebKey{
-				Key:          encKey.Public(),
+				Key:          testEncKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        encKeyId,
 				Algorithm:    "RSA-OAEP",

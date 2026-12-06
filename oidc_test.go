@@ -3,7 +3,6 @@ package oidc
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
@@ -317,8 +316,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 		It("successfully exchanges authorization code for token", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -406,8 +404,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 		It("fails when oauth2 token does not contain id_token", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, err := keyJWK.MarshalJSON()
 			Expect(err).To(BeNil())
@@ -469,8 +466,7 @@ var _ = Describe("OIDCClient tests", func() {
 		})
 
 		It("fails when code cannot be exchanged to oauth2 token", func() {
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: "test key id", Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, err := keyJWK.MarshalJSON()
 			Expect(err).To(BeNil())
@@ -523,7 +519,7 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 
 			keyId := generateId()
-			key, _ := rsa.GenerateKey(rand.Reader, 2048)
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -617,8 +613,7 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 			nonce := generateId()
@@ -775,8 +770,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 		It("successfully handles the callback", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -870,8 +864,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 		It("fails if nonce does not match the one defined in authorization request", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -953,8 +946,7 @@ var _ = Describe("OIDCClient tests", func() {
 
 		It("fails when userinfo endpoint fails to return user info", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -1001,15 +993,14 @@ var _ = Describe("OIDCClient tests", func() {
 				"code":  {code},
 				"state": {state},
 			}
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal("unable to exchange code for token"))
 		})
 
 		It("fails when query params contain error parameter", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -1045,15 +1036,14 @@ var _ = Describe("OIDCClient tests", func() {
 				"state":             {state},
 			}
 			expectedError := fmt.Sprintf("authorization failed. error: %s, description: %s", authErr, authErrDesc)
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
 
 		It("fails when the state does not match", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -1088,15 +1078,14 @@ var _ = Describe("OIDCClient tests", func() {
 				"state": {state},
 			}
 			expectedError := "received state does not match the defined state"
-			err = client.HandleCallback(state2, "", queryParams, userInfo)
+			err := client.HandleCallback(state2, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
 
 		It("fails when authorization code is missing", func() {
 			keyId := generateId()
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			key := testSignKey
 			keyJWK := &jose.JSONWebKey{Key: key.Public(), KeyID: keyId, Algorithm: "RS256", Use: "sig"}
 			keyJWKSMarshaled, _ := keyJWK.MarshalJSON()
 
@@ -1128,7 +1117,7 @@ var _ = Describe("OIDCClient tests", func() {
 				"state": {state},
 			}
 			expectedError := "authorization code missing"
-			err = client.HandleCallback(state, "", queryParams, userInfo)
+			err := client.HandleCallback(state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(Equal(expectedError))
 		})
@@ -1277,8 +1266,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 		BeforeEach(func() {
 			// Generate signing key for the provider
 			remoteSignKeyId = generateId()
-			remoteSignKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteSignKey = testSignKey
 			remoteSignKeyJwk = &jose.JSONWebKey{
 				Key:          remoteSignKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -1292,8 +1280,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the provider
 			remoteEncKeyId = generateId()
-			remoteEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteEncKey = testEncKey
 			remoteEncKeyJwk = &jose.JSONWebKey{
 				Key:          remoteEncKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -1306,8 +1293,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the client
 			localEncKeyId = generateId()
-			localEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			localEncKey = testLocalEncKey
 			localEncKeyJwk = &jose.JSONWebKey{
 				Key:          localEncKey,
 				Certificates: []*x509.Certificate{},
@@ -1528,8 +1514,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 		BeforeEach(func() {
 			// Generate signing key for the provider
 			remoteSignKeyId = generateId()
-			remoteSignKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteSignKey = testSignKey
 			remoteSignKeyJwk = &jose.JSONWebKey{
 				Key:          remoteSignKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -1543,8 +1528,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the provider
 			remoteEncKeyId = generateId()
-			remoteEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteEncKey = testEncKey
 			remoteEncKeyJwk = &jose.JSONWebKey{
 				Key:          remoteEncKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -1557,8 +1541,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the client
 			localEncKeyId = generateId()
-			localEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			localEncKey = testLocalEncKey
 			localEncKeyJwk = &jose.JSONWebKey{
 				Key:          localEncKey,
 				Certificates: []*x509.Certificate{},
@@ -2002,8 +1985,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			// create a wrong key for signing the id_token
-			wrongSignKey, err := rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			wrongSignKey := testWrongKey
 
 			idToken, err := buildSignedJWTToken(wrongSignKey, remoteSignKeyId, idTokenClaims)
 			Expect(err).To(BeNil())
@@ -2089,8 +2071,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			BeforeEach(func() {
 				// Generate signing key for the provider
 				remoteSignKeyId = generateId()
-				remoteSignKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				remoteSignKey = testSignKey
 				remoteSignKeyJwk = &jose.JSONWebKey{
 					Key:          remoteSignKey.Public(),
 					Certificates: []*x509.Certificate{},
@@ -2104,8 +2085,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				// Generate encryption key for the provider
 				remoteEncKeyId = generateId()
-				remoteEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				remoteEncKey = testEncKey
 				remoteEncKeyJwk = &jose.JSONWebKey{
 					Key:          remoteEncKey.Public(),
 					Certificates: []*x509.Certificate{},
@@ -2118,8 +2098,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				// Generate encryption key for the client
 				localEncKeyId = generateId()
-				localEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				localEncKey = testLocalEncKey
 				localEncKeyJwk = &jose.JSONWebKey{
 					Key:          localEncKey,
 					Certificates: []*x509.Certificate{},
@@ -2412,8 +2391,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			BeforeEach(func() {
 				// Generate signing key for the provider
 				remoteSignKeyId = generateId()
-				remoteSignKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				remoteSignKey = testSignKey
 				remoteSignKeyJwk = &jose.JSONWebKey{
 					Key:          remoteSignKey.Public(),
 					Certificates: []*x509.Certificate{},
@@ -2427,8 +2405,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				// Generate encryption key for the provider
 				remoteEncKeyId = generateId()
-				remoteEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				remoteEncKey = testEncKey
 				remoteEncKeyJwk = &jose.JSONWebKey{
 					Key:          remoteEncKey.Public(),
 					Certificates: []*x509.Certificate{},
@@ -2441,8 +2418,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 				// Generate encryption key for the client
 				localEncKeyId = generateId()
-				localEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				localEncKey = testLocalEncKey
 				localEncKeyJwk = &jose.JSONWebKey{
 					Key:          localEncKey,
 					Certificates: []*x509.Certificate{},
@@ -2622,8 +2598,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			It("fails when userinfo response cannot be decrypted", func() {
 				remoteWrongEncKeyId := generateId()
-				remoteWrongEncKey, err := rsa.GenerateKey(rand.Reader, 2048)
-				Expect(err).To(BeNil())
+				remoteWrongEncKey := testWrongKey
 				remoteWrongEncKeyJwk := &jose.JSONWebKey{
 					Key:          remoteWrongEncKey.Public(),
 					Certificates: []*x509.Certificate{},
@@ -2856,8 +2831,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 		BeforeEach(func() {
 			// Generate signing key for the provider
 			remoteSignKeyId = generateId()
-			remoteSignKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteSignKey = testSignKey
 			remoteSignKeyJwk = &jose.JSONWebKey{
 				Key:          remoteSignKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -2871,8 +2845,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the provider
 			remoteEncKeyId = generateId()
-			remoteEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			remoteEncKey = testEncKey
 			remoteEncKeyJwk = &jose.JSONWebKey{
 				Key:          remoteEncKey.Public(),
 				Certificates: []*x509.Certificate{},
@@ -2885,8 +2858,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			// Generate encryption key for the client
 			localEncKeyId = generateId()
-			localEncKey, err = rsa.GenerateKey(rand.Reader, 2048)
-			Expect(err).To(BeNil())
+			localEncKey = testLocalEncKey
 			localEncKeyJwk = &jose.JSONWebKey{
 				Key:          localEncKey,
 				Certificates: []*x509.Certificate{},

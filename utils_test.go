@@ -2,8 +2,6 @@ package oidc
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
 	"errors"
 	"net/http"
@@ -107,16 +105,14 @@ var _ = Describe("utils tests", func() {
 	Describe("newEncrypter", func() {
 		var (
 			encKeyId  string
-			encKey    *rsa.PrivateKey
 			encKeyJwk *jose.JSONWebKey
 			err       error
 		)
 
 		BeforeEach(func() {
 			encKeyId = generateId()
-			encKey, _ = rsa.GenerateKey(rand.Reader, 2048)
 			encKeyJwk = &jose.JSONWebKey{
-				Key:          encKey.Public(),
+				Key:          testEncKey.Public(),
 				Certificates: []*x509.Certificate{},
 				KeyID:        encKeyId,
 				Algorithm:    "RSA-OAEP",
