@@ -62,14 +62,10 @@ func NewClient(ctx context.Context, config *Config) (*OIDCClient, error) {
 		Scopes:       scopes,
 	}
 
-	cfg := *config
-	cfg.Scopes = scopes
-
 	return &OIDCClient{
 		oauth2Config: &oauth2Config,
 		oidcConfig:   oidcConfig,
 		provider:     oidcProvider,
-		config:       &cfg,
 		ctx:          ctx,
 	}, nil
 }
@@ -117,9 +113,6 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		return nil, err
 	}
 
-	cfg := *config
-	cfg.Scopes = scopes
-
 	return &OIDCClientEncrypted{
 		oauth2Config:     &oauth2Config,
 		oidcConfig:       oidcConfig,
@@ -127,7 +120,6 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		decryptionKey:    &localKey,
 		remoteKeySet:     remoteKeySet,
 		requestObjectEnc: requestObjectEnc,
-		config:           &cfg,
 		ctx:              ctx,
 	}, nil
 }
@@ -144,7 +136,6 @@ type OIDCClient struct {
 	oauth2Config *oauth2.Config
 	oidcConfig   *oidc.Config
 	provider     *oidc.Provider
-	config       *Config
 	ctx          context.Context
 }
 
@@ -242,7 +233,6 @@ type OIDCClientEncrypted struct {
 	decryptionKey    *jose.JSONWebKey
 	remoteKeySet     *RemoteKeyStore
 	requestObjectEnc jose.ContentEncryption
-	config           *Config
 	ctx              context.Context
 }
 
