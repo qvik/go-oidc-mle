@@ -72,7 +72,7 @@ func main() {
 	http.HandleFunc("/auth/", func(w http.ResponseWriter, r *http.Request) {
 		method := strings.Replace(r.URL.Path, "/auth/", "", 1)
 
-		opts := map[string]interface{}{
+		opts := map[string]any{
 			"acr_values": fmt.Sprintf("urn:signicat:oidc:method:%s", method),
 			"ui_locales": "fi",
 			"nonce":      nonce,
@@ -108,7 +108,7 @@ func main() {
 		_, _ = w.Write(data)
 	})
 
-	log.Printf("navigate to http://%s/auth/{auth_metho}, where auth_method is one of %v", "127.0.0.1:5000", authMethods)
+	log.Printf("navigate to http://%s/auth/{auth_method}, where auth_method is one of %v", "127.0.0.1:5000", authMethods)
 	log.Fatal(http.ListenAndServe("127.0.0.1:5000", nil))
 }
 

@@ -42,7 +42,7 @@ func main() {
 	state := generateId()
 	nonce := generateId()
 
-	opts := map[string]interface{}{
+	opts := map[string]any{
 		"acr_values": "urn:signicat:oidc:method:ftn-op-auth",
 		"ui_locales": "en",
 		"nonce":      nonce,
@@ -60,7 +60,7 @@ func main() {
 		log.Fatal("unable to read code from command line:", err.Error())
 	}
 
-	code := strings.TrimSuffix(string(input), "\n")
+	code := strings.TrimSpace(string(input))
 	// We'll fake the query params as the provider would have to allow our own
 	// redirect_uri for the client for us to get the real query params.
 	queryParams := url.Values{
