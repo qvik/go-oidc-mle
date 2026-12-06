@@ -592,9 +592,12 @@ var _ = Describe("OIDCClient tests", func() {
 				"client_id": "exampleClientId",
 			}
 			state := generateId()
+			before := time.Now()
 			tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), state, nonce, options)
+			after := time.Now()
 			Expect(err).To(BeNil())
-			Expect(tokens.Oauth2Token.Expiry.Unix()).To(Equal(accessTokenClaims.Expiry.Time().Unix()))
+			Expect(tokens.Oauth2Token.Expiry).To(BeTemporally(">=", before.Add(600*time.Second)))
+			Expect(tokens.Oauth2Token.Expiry).To(BeTemporally("<=", after.Add(600*time.Second)))
 			Expect(tokens.Oauth2Token.TokenType).To(Equal("Bearer"))
 			Expect(tokens.Oauth2Token.RefreshToken).To(Equal("4DrsxnobxT09oQ4r0JiAhuEXWvnfLdh4"))
 			Expect(tokens.Oauth2Token.AccessToken).To(Equal(accessToken))
@@ -1752,10 +1755,12 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 
 			code := generateId()
+			before := time.Now()
 			tokens, err := client.Exchange(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, options)
+			after := time.Now()
 			Expect(err).To(BeNil())
-			Expect(tokens.Oauth2Token.Expiry.UTC().Round(time.Second)).Should(
-				BeTemporally("~", accessTokenClaims.Expiry.Time().UTC().Round(time.Second), time.Second))
+			Expect(tokens.Oauth2Token.Expiry).To(BeTemporally(">=", before.Add(600*time.Second)))
+			Expect(tokens.Oauth2Token.Expiry).To(BeTemporally("<=", after.Add(600*time.Second)))
 			Expect(tokens.Oauth2Token.TokenType).To(Equal("Bearer"))
 			Expect(tokens.Oauth2Token.RefreshToken).To(Equal("4DrsxnobxT09oQ4r0JiAhuEXWvnfLdh4"))
 			Expect(tokens.Oauth2Token.AccessToken).To(Equal(accessToken))
@@ -2299,9 +2304,12 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				}
 
 				code := generateId()
+				before := time.Now()
 				tokens, err := client.ExchangeWithNonce(context.WithValue(ctx, oauth2.HTTPClient, mockClient), code, nonce, options)
+				after := time.Now()
 				Expect(err).To(BeNil())
-				Expect(tokens.Oauth2Token.Expiry.Unix()).To(Equal(accessTokenClaims.Expiry.Time().Unix()))
+				Expect(tokens.Oauth2Token.Expiry).To(BeTemporally(">=", before.Add(600*time.Second)))
+				Expect(tokens.Oauth2Token.Expiry).To(BeTemporally("<=", after.Add(600*time.Second)))
 				Expect(tokens.Oauth2Token.TokenType).To(Equal("Bearer"))
 				Expect(tokens.Oauth2Token.RefreshToken).To(Equal("4DrsxnobxT09oQ4r0JiAhuEXWvnfLdh4"))
 				Expect(tokens.Oauth2Token.AccessToken).To(Equal(accessToken))
