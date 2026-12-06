@@ -17,6 +17,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Action pinning policy: actions that do not publish GitHub immutable releases
+# (actions/checkout) are pinned by commit SHA. Actions with immutable releases
+# (actions/setup-go, golangci/golangci-lint-action) stay on version tags because
+# their release tags cannot be moved.
 jobs:
   lint:
     name: Lint
