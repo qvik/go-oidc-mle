@@ -200,4 +200,24 @@ var _ = Describe("utils tests", func() {
 			Expect(addOpenIdToScope(input)).To(Equal(input))
 		})
 	})
+
+	Describe("selectRequestObjectEnc", func() {
+		It("falls back to A256CBC-HS512 when discovery omits supported algorithms", func() {
+			enc, err := selectRequestObjectEnc(nil)
+			Expect(err).To(BeNil())
+			Expect(enc).To(Equal(jose.A256CBC_HS512))
+		})
+
+		It("prefers strongest supported algorithm from discovery", func() {
+			enc, err := selectRequestObjectEnc([]string{"A128CBC-HS256", "A256GCM"})
+			Expect(err).To(BeNil())
+			Expect(enc).To(Equal(jose.A256GCM))
+		})
+
+		It("returns an error when no advertised algorithm is supported", func() {
+			_, err := selectRequestObjectEnc([]string{"UNSUPPORTED-ENC"})
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("no supported request object content encryption algorithm"))
+		})
+	})
 })

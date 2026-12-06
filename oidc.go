@@ -90,6 +90,11 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		return nil, err
 	}
 
+	requestObjectEnc, err := selectRequestObjectEnc(endpoints.RequestObjectEncValuesSupported)
+	if err != nil {
+		return nil, err
+	}
+
 	remoteKeySet, err := providerRemoteKeys(ctx, endpoints.JwksURL)
 	if err != nil {
 		return nil, err
@@ -116,13 +121,14 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 	cfg.Scopes = scopes
 
 	return &OIDCClientEncrypted{
-		oauth2Config:  &oauth2Config,
-		oidcConfig:    oidcConfig,
-		provider:      oidcProvider,
-		decryptionKey: &localKey,
-		remoteKeySet:  remoteKeySet,
-		config:        &cfg,
-		ctx:           ctx,
+		oauth2Config:     &oauth2Config,
+		oidcConfig:       oidcConfig,
+		provider:         oidcProvider,
+		decryptionKey:    &localKey,
+		remoteKeySet:     remoteKeySet,
+		requestObjectEnc: requestObjectEnc,
+		config:           &cfg,
+		ctx:              ctx,
 	}, nil
 }
 
@@ -230,13 +236,14 @@ func (o *OIDCClient) HandleCallback(state, nonce string, queryParams url.Values,
 // between OIDCClientEncrypted and OIDCClient is that the former uses message
 // level encryption when communicating with the service provider.
 type OIDCClientEncrypted struct {
-	oauth2Config  *oauth2.Config
-	oidcConfig    *oidc.Config
-	provider      *oidc.Provider
-	decryptionKey *jose.JSONWebKey
-	remoteKeySet  *RemoteKeyStore
-	config        *Config
-	ctx           context.Context
+	oauth2Config     *oauth2.Config
+	oidcConfig       *oidc.Config
+	provider         *oidc.Provider
+	decryptionKey    *jose.JSONWebKey
+	remoteKeySet     *RemoteKeyStore
+	requestObjectEnc jose.ContentEncryption
+	config           *Config
+	ctx              context.Context
 }
 
 // AuthRequestURL returns the authorization request URL with encrypted request object.
@@ -261,8 +268,10 @@ func (o *OIDCClientEncrypted) AuthRequestURL(state string, opts map[string]any) 
 		return "", err
 	}
 
-	// TODO: take encryption algorithm from openid-configuration
-	enc := jose.A256CBC_HS512
+	enc := o.requestObjectEnc
+	if enc == "" {
+		enc = jose.A256CBC_HS512
+	}
 	alg := jose.KeyAlgorithm(encryptionKey.Algorithm)
 	options := jose.EncrypterOptions{}
 	options.WithType("JWE")
@@ -349,10 +358,11 @@ func (o *OIDCClientEncrypted) ExchangeWithNonce(code, nonce string, options map[
 
 // providerEndpoints represents the provider's OIDC endpoints.
 type providerEndpoints struct {
-	AuthURL     string `json:"authorization_endpoint"`
-	TokenURL    string `json:"token_endpoint"`
-	JwksURL     string `json:"jwks_uri"`
-	UserInfoURL string `json:"userinfo_endpoint"`
+	AuthURL                         string   `json:"authorization_endpoint"`
+	TokenURL                        string   `json:"token_endpoint"`
+	JwksURL                         string   `json:"jwks_uri"`
+	UserInfoURL                     string   `json:"userinfo_endpoint"`
+	RequestObjectEncValuesSupported []string `json:"request_object_encryption_enc_values_supported"`
 }
 
 // UserInfo fetches user information from provider's user info endpoint.

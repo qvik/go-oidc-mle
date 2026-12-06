@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -1171,6 +1173,30 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			Expect(client.decryptionKey).NotTo(BeNil())
 		})
 
+		It("fails to initialize client if discovery has no supported request object encryption algorithm", func() {
+			unsupportedConfig := strings.Replace(
+				openidConfiguration,
+				`"request_object_encryption_enc_values_supported":["A128CBC-HS256","A256CBC-HS512","A128GCM","A256GCM"]`,
+				`"request_object_encryption_enc_values_supported":["UNSUPPORTED-ENC"]`,
+				1,
+			)
+			mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+				headers := http.Header{
+					"Content-Type": {"application/json"},
+				}
+				if req.URL.Path == "/oidc/.well-known/openid-configuration" {
+					return newMockResponse(http.StatusOK, headers, unsupportedConfig), nil
+				}
+				return newMockResponse(http.StatusOK, headers, remoteJwks), nil
+			})
+
+			ctx := context.Background()
+			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
+			Expect(client).To(BeNil())
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("no supported request object content encryption algorithm"))
+		})
+
 		It("fails to initialize client if discovery fails", func() {
 			body := `{"error":"Internal Server Error"}`
 			mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
@@ -1386,6 +1412,49 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			expectedRequestObject := fmt.Sprintf(`{"client_id":"%s","redirect_uri":"%s","response_type":"code","scope":"openid profile signicat.national_id","state":"%s"}`, config.ClientId, config.RedirectUri, state)
 			Expect(decryptedPayload).To(Equal([]byte(expectedRequestObject)))
+		})
+
+		It("uses content encryption algorithm advertised in openid-configuration", func() {
+			gcmOnlyConfig := strings.Replace(
+				openidConfiguration,
+				`"request_object_encryption_enc_values_supported":["A128CBC-HS256","A256CBC-HS512","A128GCM","A256GCM"]`,
+				`"request_object_encryption_enc_values_supported":["A256GCM"]`,
+				1,
+			)
+			mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+				headers := http.Header{
+					"Content-Type": {"application/json"},
+				}
+				if req.URL.Path == "/oidc/.well-known/openid-configuration" {
+					return newMockResponse(http.StatusOK, headers, gcmOnlyConfig), nil
+				}
+				body := fmt.Sprintf(`{"keys":[%s,%s]}`, remoteSignKeyMarshaled, remoteEncKeyMarshaled)
+				return newMockResponse(http.StatusOK, headers, body), nil
+			})
+
+			ctx := context.Background()
+			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
+			Expect(err).To(BeNil())
+			Expect(client.requestObjectEnc).To(Equal(jose.A256GCM))
+
+			state := generateId()
+			authURL, err := client.AuthRequestURL(state, nil)
+			Expect(err).To(BeNil())
+
+			parsedURL, err := url.Parse(authURL)
+			Expect(err).To(BeNil())
+			rawRequest := parsedURL.Query().Get("request")
+
+			headerBytes, err := base64.RawURLEncoding.DecodeString(strings.Split(rawRequest, ".")[0])
+			Expect(err).To(BeNil())
+			var header map[string]any
+			Expect(json.Unmarshal(headerBytes, &header)).To(BeNil())
+			Expect(header["enc"]).To(Equal("A256GCM"))
+
+			parsedJWE, err := jose.ParseEncrypted(rawRequest)
+			Expect(err).To(BeNil())
+			_, err = parsedJWE.Decrypt(remoteEncKey)
+			Expect(err).To(BeNil())
 		})
 
 		It("preserves existing query parameters on authorization endpoint URL", func() {

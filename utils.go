@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -73,4 +74,25 @@ func addOpenIdToScope(scope []string) []string {
 	}
 
 	return append([]string{scopeOpenID}, scope...)
+}
+
+var preferredRequestObjectEncAlgs = []jose.ContentEncryption{
+	jose.A256CBC_HS512,
+	jose.A256GCM,
+	jose.A192CBC_HS384,
+	jose.A192GCM,
+	jose.A128CBC_HS256,
+	jose.A128GCM,
+}
+
+func selectRequestObjectEnc(supported []string) (jose.ContentEncryption, error) {
+	if len(supported) == 0 {
+		return jose.A256CBC_HS512, nil
+	}
+	for _, alg := range preferredRequestObjectEncAlgs {
+		if slices.Contains(supported, string(alg)) {
+			return alg, nil
+		}
+	}
+	return "", fmt.Errorf("no supported request object content encryption algorithm in %v", supported)
 }
