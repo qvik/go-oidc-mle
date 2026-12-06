@@ -7,7 +7,6 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/onsi/ginkgo/v2 v2.34.0
 	github.com/onsi/gomega v1.44.0
-	github.com/pquerna/cachecontrol v0.2.0
 	golang.org/x/oauth2 v0.38.0
 )
 

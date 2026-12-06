@@ -590,4 +590,139 @@ var _ = Describe("Jwks tests", func() {
 			Expect(err).To(BeNil())
 		})
 	})
+
+	Describe("cacheExpiry", func() {
+		now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+		It("returns now when no cache headers are present", func() {
+			resp := &http.Response{Header: http.Header{}}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now))
+		})
+
+		It("parses max-age with surrounding directives, quotes, and case insensitivity", func() {
+			resp := &http.Response{
+				Header: http.Header{
+					"Cache-Control": {`public, private="a,b", MAX-AGE="1800", `},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now.Add(30 * time.Minute)))
+		})
+
+		It("subtracts Age from max-age and clamps expired results to now", func() {
+			resp := &http.Response{
+				Header: http.Header{
+					"Cache-Control": {"max-age=3600"},
+					"Age":           {"600"},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now.Add(50 * time.Minute)))
+
+			resp.Header.Set("Age", "4000")
+			exp, err = cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now))
+		})
+
+		It("ignores invalid Age headers", func() {
+			resp := &http.Response{
+				Header: http.Header{
+					"Cache-Control": {"max-age=600"},
+					"Age":           {"not-a-number"},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now.Add(10 * time.Minute)))
+		})
+
+		It("treats no-store and no-cache as immediately expired even with max-age", func() {
+			for _, directive := range []string{"no-store", "no-cache"} {
+				resp := &http.Response{
+					Header: http.Header{
+						"Cache-Control": {"max-age=3600", directive},
+					},
+				}
+				exp, err := cacheExpiry(resp, now)
+				Expect(err).To(BeNil())
+				Expect(exp).To(Equal(now))
+			}
+		})
+
+		It("clamps overflowing max-age values instead of wrapping negative", func() {
+			resp := &http.Response{
+				Header: http.Header{
+					"Cache-Control": {"max-age=18446744073709551615"},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp.After(now)).To(BeTrue())
+		})
+
+		It("returns an error for invalid max-age values", func() {
+			resp := &http.Response{
+				Header: http.Header{
+					"Cache-Control": {"max-age=INVALID"},
+				},
+			}
+			_, err := cacheExpiry(resp, now)
+			Expect(err).NotTo(BeNil())
+		})
+
+		It("falls back to Expires and adjusts for Date and Age", func() {
+			serverDate := now.Add(-5 * time.Minute)
+			serverExpires := serverDate.Add(1 * time.Hour)
+			resp := &http.Response{
+				Header: http.Header{
+					"Date":    {serverDate.Format(http.TimeFormat)},
+					"Expires": {serverExpires.Format(http.TimeFormat)},
+					"Age":     {"300"},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now.Add(55 * time.Minute)))
+		})
+
+		It("uses Expires directly when Date header is absent", func() {
+			future := now.Add(20 * time.Minute)
+			resp := &http.Response{
+				Header: http.Header{
+					"Expires": {future.Format(http.TimeFormat)},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(future))
+		})
+
+		It("treats invalid or past Expires headers as immediately expired", func() {
+			for _, val := range []string{"0", "-1", now.Add(-time.Minute).Format(http.TimeFormat)} {
+				resp := &http.Response{
+					Header: http.Header{
+						"Expires": {val},
+					},
+				}
+				exp, err := cacheExpiry(resp, now)
+				Expect(err).To(BeNil())
+				Expect(exp).To(Equal(now))
+			}
+
+			resp := &http.Response{
+				Header: http.Header{
+					"Date":    {now.Format(http.TimeFormat)},
+					"Expires": {now.Add(-time.Minute).Format(http.TimeFormat)},
+				},
+			}
+			exp, err := cacheExpiry(resp, now)
+			Expect(err).To(BeNil())
+			Expect(exp).To(Equal(now))
+		})
+	})
 })

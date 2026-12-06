@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
-	"github.com/pquerna/cachecontrol"
 	"golang.org/x/oauth2"
 )
 
@@ -127,15 +129,122 @@ func fetchKeys(ctx context.Context, jwksUri string) ([]jose.JSONWebKey, time.Tim
 		return nil, time.Time{}, fmt.Errorf("unable to unmarshal keys: %w", err)
 	}
 
-	expiry := time.Now().UTC()
-	_, exp, err := cachecontrol.CachableResponse(req, resp, cachecontrol.Options{})
+	expiry, err := cacheExpiry(resp, time.Now().UTC())
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("unable to parse response cache headers: %w", err)
 	}
-	if exp.After(expiry) {
-		expiry = exp
-	}
 	return keySet.Keys, expiry, nil
+}
+
+// cacheExpiry computes the response cache expiration per RFC 9111 freshness rules
+// (Cache-Control max-age/no-cache/no-store, Age, and Expires/Date fallback).
+func cacheExpiry(resp *http.Response, now time.Time) (time.Time, error) {
+	var (
+		hasMaxAge bool
+		maxAge    time.Duration
+		noCache   bool
+		noStore   bool
+	)
+
+	for _, header := range resp.Header.Values("Cache-Control") {
+		for _, part := range splitCacheControlDirectives(header) {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			name, value, hasValue := strings.Cut(part, "=")
+			name = strings.ToLower(strings.TrimSpace(name))
+			if hasValue {
+				value = strings.Trim(strings.TrimSpace(value), `"`)
+			}
+
+			switch name {
+			case "no-store":
+				noStore = true
+			case "no-cache":
+				noCache = true
+			case "max-age":
+				seconds, err := strconv.ParseUint(value, 10, 64)
+				if err != nil {
+					return time.Time{}, err
+				}
+				hasMaxAge = true
+				maxAge = secondsToDuration(seconds)
+			}
+		}
+	}
+
+	if noStore || noCache {
+		return now, nil
+	}
+
+	age := parseAge(resp.Header.Get("Age"))
+
+	if hasMaxAge {
+		if remaining := maxAge - age; remaining > 0 {
+			return now.Add(remaining), nil
+		}
+		return now, nil
+	}
+
+	if expiresHeader := strings.TrimSpace(resp.Header.Get("Expires")); expiresHeader != "" {
+		expiresAt, err := http.ParseTime(expiresHeader)
+		if err != nil {
+			return now, nil
+		}
+		if dateHeader := strings.TrimSpace(resp.Header.Get("Date")); dateHeader != "" {
+			if date, err := http.ParseTime(dateHeader); err == nil {
+				if lifetime := expiresAt.Sub(date) - age; lifetime > 0 {
+					return now.Add(lifetime), nil
+				}
+				return now, nil
+			}
+		}
+		if expiresAt.After(now) {
+			return expiresAt, nil
+		}
+	}
+
+	return now, nil
+}
+
+func splitCacheControlDirectives(header string) []string {
+	var parts []string
+	start := 0
+	inQuotes := false
+	for i := range len(header) {
+		switch header[i] {
+		case '"':
+			inQuotes = !inQuotes
+		case ',':
+			if !inQuotes {
+				parts = append(parts, header[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, header[start:])
+	return parts
+}
+
+func parseAge(header string) time.Duration {
+	v := strings.TrimSpace(header)
+	if v == "" {
+		return 0
+	}
+	seconds, err := strconv.ParseUint(v, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return secondsToDuration(seconds)
+}
+
+func secondsToDuration(seconds uint64) time.Duration {
+	const maxSeconds = uint64(math.MaxInt64 / time.Second)
+	if seconds > maxSeconds {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 // doRequest executes http request using either http.DefaultClient or the
