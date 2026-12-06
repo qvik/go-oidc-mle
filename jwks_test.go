@@ -366,12 +366,10 @@ var _ = Describe("Jwks tests", func() {
 				const goroutines = 16
 				const iterations = 50
 				var wg sync.WaitGroup
-				wg.Add(goroutines)
-				for g := 0; g < goroutines; g++ {
-					go func(g int) {
+				for g := range goroutines {
+					wg.Go(func() {
 						defer GinkgoRecover()
-						defer wg.Done()
-						for i := 0; i < iterations; i++ {
+						for i := range iterations {
 							if (g+i)%2 == 0 {
 								key, err := remoteKeys.ByUse("enc")
 								Expect(err).To(BeNil())
@@ -382,7 +380,7 @@ var _ = Describe("Jwks tests", func() {
 								Expect(key.KeyID).To(Equal(signKeyId))
 							}
 						}
-					}(g)
+					})
 				}
 				wg.Wait()
 			})
@@ -440,7 +438,7 @@ var _ = Describe("Jwks tests", func() {
 
 		It("fails when request cannot be created", func() {
 			invalidUri := string([]byte{0x7f})
-			jwks, expiry, err := fetchKeys(context.TODO(), invalidUri)
+			jwks, expiry, err := fetchKeys(context.Background(), invalidUri)
 			invalidCharacter := "\u007f"
 			expectedError := fmt.Sprintf("unable to create request: parse %q: net/url: invalid control character in URL", invalidCharacter)
 			Expect(jwks).To(BeNil())

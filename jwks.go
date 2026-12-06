@@ -98,7 +98,7 @@ func providerRemoteKeys(ctx context.Context, jwksUri string) (*RemoteKeyStore, e
 // fetchKeys fetches the provider's JWKS from jwks_uri. The function respects
 // cache headers and returns the expiry for the specified time period.
 func fetchKeys(ctx context.Context, jwksUri string) ([]jose.JSONWebKey, time.Time, error) {
-	req, err := http.NewRequest("GET", jwksUri, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, jwksUri, nil)
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("unable to create request: %w", err)
 	}

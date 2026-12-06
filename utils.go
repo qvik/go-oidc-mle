@@ -63,10 +63,7 @@ func newEncrypter(ctx context.Context, key *jose.JSONWebKey, enc jose.ContentEnc
 
 // statusCodeIs2xx checks if the status code is between 200 and 299 range inclusive.
 func statusCodeIs2xx(statusCode int) bool {
-	if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
-		return false
-	}
-	return true
+	return statusCode >= http.StatusOK && statusCode < http.StatusMultipleChoices
 }
 
 // addOpenIdToScope adds "openid" to the scope if not present
