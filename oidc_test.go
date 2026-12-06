@@ -398,7 +398,8 @@ var _ = Describe("OIDCClient tests", func() {
 
 			oauth2Token, err := client.Exchange(code, options)
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to verify signature"))
+			Expect(err.Error()).To(HavePrefix("unable to verify signature: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 			Expect(oauth2Token).To(BeNil())
 		})
 
@@ -503,7 +504,8 @@ var _ = Describe("OIDCClient tests", func() {
 			code := generateId()
 			oauth2Token, err := client.Exchange(code, options)
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to exchange code for token"))
+			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 			Expect(oauth2Token).To(BeNil())
 		})
 	})
@@ -649,7 +651,8 @@ var _ = Describe("OIDCClient tests", func() {
 			state := generateId()
 			tokens, err := client.ExchangeWithNonce(state, nonce, options)
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to exchange code for token"))
+			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 			Expect(tokens).To(BeNil())
 		})
 	})
@@ -995,7 +998,8 @@ var _ = Describe("OIDCClient tests", func() {
 			}
 			err := client.HandleCallback(state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to exchange code for token"))
+			Expect(err.Error()).To(HavePrefix("unable to exchange code for token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		It("fails when query params contain error parameter", func() {
@@ -1717,7 +1721,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			tokens, err := client.Exchange(code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to exchange authorization code to token"))
+			Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		It("fails when oauth2 token does not contain id_token", func() {
@@ -1869,7 +1874,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			tokens, err := client.Exchange(code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to parse encrypted id_token"))
+			Expect(err.Error()).To(HavePrefix("unable to parse encrypted id_token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		It("fails when id_token cannot be decrypted", func() {
@@ -1957,7 +1963,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			tokens, err := client.Exchange(code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to decrypt id_token"))
+			Expect(err.Error()).To(HavePrefix("unable to decrypt id_token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		It("fails when id_token signature cannot be verified", func() {
@@ -2047,7 +2054,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			tokens, err := client.Exchange(code, options)
 			Expect(tokens).To(BeNil())
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to verify id_token signature"))
+			Expect(err.Error()).To(HavePrefix("unable to verify id_token signature: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		Describe("ExchangeWithNonce", func() {
@@ -2350,7 +2358,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				code := generateId()
 				tokens, err := client.ExchangeWithNonce(code, nonce, options)
 				Expect(err).NotTo(BeNil())
-				Expect(err.Error()).To(Equal("unable to exchange authorization code to token"))
+				Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
+				Expect(errors.Unwrap(err)).NotTo(BeNil())
 				Expect(tokens).To(BeNil())
 			})
 		})
@@ -2790,7 +2799,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				oauth2Token := oauth2.Token{}
 				err = client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), &userInfo)
 				Expect(err).NotTo(BeNil())
-				Expect(err.Error()).To(Equal(fmt.Sprintf("unable to find key with keyId '%s'", remoteSignKeyId)))
+				Expect(err.Error()).To(Equal(fmt.Sprintf("unable to find key with keyId '%s': key not found", remoteSignKeyId)))
+				Expect(errors.Unwrap(err)).NotTo(BeNil())
 			})
 		})
 	})
@@ -3116,7 +3126,8 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			}
 			err = client.HandleCallback(state, "", queryParams, userInfo)
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to exchange authorization code to token"))
+			Expect(err.Error()).To(HavePrefix("unable to exchange authorization code to token: "))
+			Expect(errors.Unwrap(err)).NotTo(BeNil())
 		})
 
 		It("fails when query params contain error parameter", func() {

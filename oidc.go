@@ -150,7 +150,7 @@ func (o *OIDCClient) Exchange(code string, options map[string]string) (*Tokens, 
 	}
 	oauth2Token, err := o.oauth2Config.Exchange(o.ctx, code, opts...)
 	if err != nil {
-		return nil, errors.New("unable to exchange code for token")
+		return nil, fmt.Errorf("unable to exchange code for token: %w", err)
 	}
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
 	if !ok {
@@ -159,7 +159,7 @@ func (o *OIDCClient) Exchange(code string, options map[string]string) (*Tokens, 
 
 	idToken, err := o.Verify(rawIDToken)
 	if err != nil {
-		return nil, errors.New("unable to verify signature")
+		return nil, fmt.Errorf("unable to verify signature: %w", err)
 	}
 	return &Tokens{
 		Oauth2Token: oauth2Token,
@@ -305,7 +305,7 @@ func (o *OIDCClientEncrypted) Exchange(code string, options map[string]string) (
 	}
 	oauth2Token, err := o.oauth2Config.Exchange(o.ctx, code, opts...)
 	if err != nil {
-		return nil, errors.New("unable to exchange authorization code to token")
+		return nil, fmt.Errorf("unable to exchange authorization code to token: %w", err)
 	}
 
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
@@ -315,17 +315,17 @@ func (o *OIDCClientEncrypted) Exchange(code string, options map[string]string) (
 
 	parsedJWE, err := jose.ParseEncrypted(rawIDToken)
 	if err != nil {
-		return nil, errors.New("unable to parse encrypted id_token")
+		return nil, fmt.Errorf("unable to parse encrypted id_token: %w", err)
 	}
 
 	decryptedIdToken, err := parsedJWE.Decrypt(o.decryptionKey)
 	if err != nil {
-		return nil, errors.New("unable to decrypt id_token")
+		return nil, fmt.Errorf("unable to decrypt id_token: %w", err)
 	}
 
 	idToken, err := o.Verify(string(decryptedIdToken))
 	if err != nil {
-		return nil, errors.New("unable to verify id_token signature")
+		return nil, fmt.Errorf("unable to verify id_token signature: %w", err)
 	}
 
 	return &Tokens{
@@ -404,7 +404,7 @@ func (o *OIDCClientEncrypted) UserInfo(tokenSource oauth2.TokenSource, destinati
 
 	verificationKey, err := o.remoteKeySet.ById(decryptedData.Headers[0].KeyID)
 	if err != nil {
-		return fmt.Errorf("unable to find key with keyId '%s'", decryptedData.Headers[0].KeyID)
+		return fmt.Errorf("unable to find key with keyId '%s': %w", decryptedData.Headers[0].KeyID, err)
 	}
 	err = decryptedData.Claims(verificationKey, destination)
 	if err != nil {
