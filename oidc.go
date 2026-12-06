@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,7 +44,7 @@ func Must(client OIDCInterface, err error) OIDCInterface {
 // OIDC authorization code flow. Discovery is used to read the provider's oidc
 // configuration.
 func NewClient(ctx context.Context, config *Config) (*OIDCClient, error) {
-	config.Scopes = addOpenIdToScope(config.Scopes)
+	scopes := addOpenIdToScope(config.Scopes)
 	oidcProvider, err := oidc.NewProvider(ctx, config.Endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("unable to initialize client: %w", err)
@@ -58,14 +59,17 @@ func NewClient(ctx context.Context, config *Config) (*OIDCClient, error) {
 		ClientSecret: config.ClientSecret,
 		Endpoint:     oidcProvider.Endpoint(),
 		RedirectURL:  config.RedirectUri,
-		Scopes:       config.Scopes,
+		Scopes:       scopes,
 	}
+
+	cfg := *config
+	cfg.Scopes = scopes
 
 	return &OIDCClient{
 		oauth2Config: &oauth2Config,
 		oidcConfig:   oidcConfig,
 		provider:     oidcProvider,
-		config:       config,
+		config:       &cfg,
 		ctx:          ctx,
 	}, nil
 }
@@ -74,7 +78,7 @@ func NewClient(ctx context.Context, config *Config) (*OIDCClient, error) {
 // to implement OIDC authorization code flow with message level encryption.
 // Discovery is used to read the provider's oidc configuration.
 func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, error) {
-	config.Scopes = addOpenIdToScope(config.Scopes)
+	scopes := addOpenIdToScope(config.Scopes)
 	oidcProvider, err := oidc.NewProvider(ctx, config.Endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("unable to initialize client: %w", err)
@@ -99,7 +103,7 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		ClientSecret: config.ClientSecret,
 		Endpoint:     oidcProvider.Endpoint(),
 		RedirectURL:  config.RedirectUri,
-		Scopes:       config.Scopes,
+		Scopes:       scopes,
 	}
 
 	var localKey jose.JSONWebKey
@@ -108,13 +112,16 @@ func NewClientMLE(ctx context.Context, config *Config) (*OIDCClientEncrypted, er
 		return nil, err
 	}
 
+	cfg := *config
+	cfg.Scopes = scopes
+
 	return &OIDCClientEncrypted{
 		oauth2Config:  &oauth2Config,
 		oidcConfig:    oidcConfig,
 		provider:      oidcProvider,
 		decryptionKey: &localKey,
 		remoteKeySet:  remoteKeySet,
-		config:        config,
+		config:        &cfg,
 		ctx:           ctx,
 	}, nil
 }
@@ -137,7 +144,7 @@ type OIDCClient struct {
 
 // Exchange exchanges the authorization code to a token.
 func (o *OIDCClient) Exchange(code string, options map[string]string) (*Tokens, error) {
-	var opts []oauth2.AuthCodeOption
+	opts := make([]oauth2.AuthCodeOption, 0, len(options))
 	for key, value := range options {
 		opts = append(opts, oauth2.SetAuthURLParam(key, value))
 	}
@@ -147,12 +154,12 @@ func (o *OIDCClient) Exchange(code string, options map[string]string) (*Tokens, 
 	}
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
 	if !ok {
-		return nil, fmt.Errorf("no id_token field in oauth2 token")
+		return nil, errors.New("no id_token field in oauth2 token")
 	}
 
 	idToken, err := o.Verify(rawIDToken)
 	if err != nil {
-		return nil, fmt.Errorf("unable to verify signature")
+		return nil, errors.New("unable to verify signature")
 	}
 	return &Tokens{
 		Oauth2Token: oauth2Token,
@@ -176,16 +183,15 @@ func (o *OIDCClient) ExchangeWithNonce(code, nonce string, options map[string]st
 
 // AuthRequestURL returns the URL for authorization request.
 func (o *OIDCClient) AuthRequestURL(state string, options map[string]any) (string, error) {
-	var opts []oauth2.AuthCodeOption
+	opts := make([]oauth2.AuthCodeOption, 0, len(options))
 	for key, value := range options {
-		switch valueType := value.(type) {
+		switch v := value.(type) {
 		case []string:
-			list := strings.Join(value.([]string), " ")
-			opts = append(opts, oauth2.SetAuthURLParam(key, list))
+			opts = append(opts, oauth2.SetAuthURLParam(key, strings.Join(v, " ")))
 		case string:
-			opts = append(opts, oauth2.SetAuthURLParam(key, value.(string)))
+			opts = append(opts, oauth2.SetAuthURLParam(key, v))
 		default:
-			return "", fmt.Errorf("unknown request option type: '%T'", valueType)
+			return "", fmt.Errorf("unknown request option type: '%T'", v)
 		}
 	}
 
@@ -205,7 +211,7 @@ func (o *OIDCClient) UserInfo(token oauth2.TokenSource, user any) error {
 	if err != nil {
 		return fmt.Errorf("unable to fetch user info: %w", err)
 	}
-	err = userInfo.Claims(&user)
+	err = userInfo.Claims(user)
 	if err != nil {
 		return fmt.Errorf("unable to marshal claims: %w", err)
 	}
@@ -216,38 +222,7 @@ func (o *OIDCClient) UserInfo(token oauth2.TokenSource, user any) error {
 // code to token and then uses the token to request user information from user
 // info endpoint. The implementation does not use message level encryption.
 func (o *OIDCClient) HandleCallback(state, nonce string, queryParams url.Values, user any) error {
-	if len(queryParams.Get("error")) > 0 {
-		err := queryParams.Get("error")
-		errDescription := queryParams.Get("error_description")
-		return fmt.Errorf("authorization failed. error: %s, description: %s", err, errDescription)
-	}
-
-	if queryParams.Get("state") != state {
-		return errors.New("received state does not match the defined state")
-	}
-
-	code := queryParams.Get("code")
-	if code == "" {
-		return errors.New("authorization code missing")
-	}
-	options := map[string]string{
-		"client_id": o.oauth2Config.ClientID,
-	}
-
-	var (
-		tokens *Tokens
-		err    error
-	)
-	if nonce != "" {
-		tokens, err = o.ExchangeWithNonce(code, nonce, options)
-	} else {
-		tokens, err = o.Exchange(code, options)
-	}
-	if err != nil {
-		return err
-	}
-
-	return o.UserInfo(oauth2.StaticTokenSource(tokens.Oauth2Token), &user)
+	return handleCallback(o, o.oauth2Config.ClientID, state, nonce, queryParams, user)
 }
 
 // OIDCClientEncrypted wraps oauth2 and oidc libraries and provides
@@ -266,20 +241,17 @@ type OIDCClientEncrypted struct {
 
 // AuthRequestURL returns the authorization request URL with encrypted request object.
 func (o *OIDCClientEncrypted) AuthRequestURL(state string, opts map[string]any) (string, error) {
-	mandatoryParams := map[string]string{
-		"response_type": "code",
-		"client_id":     o.oauth2Config.ClientID,
-		"redirect_uri":  o.oauth2Config.RedirectURL,
-		"scope":         strings.Join(o.oauth2Config.Scopes, " "),
-		"state":         state,
-	}
+	params := make(map[string]any, len(opts)+5)
+	maps.Copy(params, opts)
 
-	// This will override any options that conflict with mandatory params
-	for key, value := range mandatoryParams {
-		opts[key] = value
-	}
+	// Mandatory parameters override any conflicting caller-supplied options.
+	params["response_type"] = "code"
+	params["client_id"] = o.oauth2Config.ClientID
+	params["redirect_uri"] = o.oauth2Config.RedirectURL
+	params["scope"] = strings.Join(o.oauth2Config.Scopes, " ")
+	params["state"] = state
 
-	requestPayload, err := json.Marshal(opts)
+	requestPayload, err := json.Marshal(params)
 	if err != nil {
 		return "", err
 	}
@@ -290,12 +262,9 @@ func (o *OIDCClientEncrypted) AuthRequestURL(state string, opts map[string]any) 
 	}
 
 	// TODO: take encryption algorithm from openid-configuration
-	enc := jose.ContentEncryption("A256CBC-HS512")
+	enc := jose.A256CBC_HS512
 	alg := jose.KeyAlgorithm(encryptionKey.Algorithm)
-	options := jose.EncrypterOptions{
-		Compression:  "",
-		ExtraHeaders: nil,
-	}
+	options := jose.EncrypterOptions{}
 	options.WithType("JWE")
 	encrypter, err := newEncrypter(o.ctx, encryptionKey, enc, alg, options)
 	if err != nil {
@@ -312,8 +281,14 @@ func (o *OIDCClientEncrypted) AuthRequestURL(state string, opts map[string]any) 
 		return "", err
 	}
 
-	authRequestURL := fmt.Sprintf("%s?request=%s", o.oauth2Config.Endpoint.AuthURL, serializedRequestObject)
-	return authRequestURL, nil
+	authURL, err := url.Parse(o.oauth2Config.Endpoint.AuthURL)
+	if err != nil {
+		return "", fmt.Errorf("unable to parse authorization endpoint URL: %w", err)
+	}
+	q := authURL.Query()
+	q.Set("request", serializedRequestObject)
+	authURL.RawQuery = q.Encode()
+	return authURL.String(), nil
 }
 
 // Verify verifies the signature of a token.
@@ -324,7 +299,7 @@ func (o *OIDCClientEncrypted) Verify(token string) (*oidc.IDToken, error) {
 
 // Exchange exchanges the authorization code to a token.
 func (o *OIDCClientEncrypted) Exchange(code string, options map[string]string) (*Tokens, error) {
-	var opts []oauth2.AuthCodeOption
+	opts := make([]oauth2.AuthCodeOption, 0, len(options))
 	for key, value := range options {
 		opts = append(opts, oauth2.SetAuthURLParam(key, value))
 	}
@@ -388,7 +363,7 @@ func (o *OIDCClientEncrypted) UserInfo(tokenSource oauth2.TokenSource, destinati
 		return err
 	}
 
-	req, err := http.NewRequest("GET", endpoints.UserInfoURL, nil)
+	req, err := http.NewRequestWithContext(o.ctx, http.MethodGet, endpoints.UserInfoURL, nil)
 	if err != nil {
 		return fmt.Errorf("unable to create userinfo request: %w", err)
 	}
@@ -423,6 +398,10 @@ func (o *OIDCClientEncrypted) UserInfo(tokenSource oauth2.TokenSource, destinati
 		return fmt.Errorf("unable to decrypt payload: %w", err)
 	}
 
+	if len(decryptedData.Headers) == 0 {
+		return errors.New("decrypted user info token has no headers")
+	}
+
 	verificationKey, err := o.remoteKeySet.ById(decryptedData.Headers[0].KeyID)
 	if err != nil {
 		return fmt.Errorf("unable to find key with keyId '%s'", decryptedData.Headers[0].KeyID)
@@ -438,10 +417,13 @@ func (o *OIDCClientEncrypted) UserInfo(tokenSource oauth2.TokenSource, destinati
 // code to token and then uses the token to request user information from
 // user info endpoint. The implementation uses message level encryption.
 func (o *OIDCClientEncrypted) HandleCallback(state, nonce string, queryParams url.Values, user any) error {
-	if len(queryParams.Get("error")) > 0 {
-		err := queryParams.Get("error")
+	return handleCallback(o, o.oauth2Config.ClientID, state, nonce, queryParams, user)
+}
+
+func handleCallback(client OIDCInterface, clientID, state, nonce string, queryParams url.Values, user any) error {
+	if errParam := queryParams.Get("error"); errParam != "" {
 		errDescription := queryParams.Get("error_description")
-		return fmt.Errorf("authorization failed. error: %s, description: %s", err, errDescription)
+		return fmt.Errorf("authorization failed. error: %s, description: %s", errParam, errDescription)
 	}
 
 	if queryParams.Get("state") != state {
@@ -449,11 +431,11 @@ func (o *OIDCClientEncrypted) HandleCallback(state, nonce string, queryParams ur
 	}
 
 	code := queryParams.Get("code")
-	if len(code) == 0 {
+	if code == "" {
 		return errors.New("authorization code missing")
 	}
 	options := map[string]string{
-		"client_id": o.oauth2Config.ClientID,
+		"client_id": clientID,
 	}
 
 	var (
@@ -461,13 +443,13 @@ func (o *OIDCClientEncrypted) HandleCallback(state, nonce string, queryParams ur
 		err    error
 	)
 	if nonce != "" {
-		tokens, err = o.ExchangeWithNonce(code, nonce, options)
+		tokens, err = client.ExchangeWithNonce(code, nonce, options)
 	} else {
-		tokens, err = o.Exchange(code, options)
+		tokens, err = client.Exchange(code, options)
 	}
 	if err != nil {
 		return err
 	}
 
-	return o.UserInfo(oauth2.StaticTokenSource(tokens.Oauth2Token), &user)
+	return client.UserInfo(oauth2.StaticTokenSource(tokens.Oauth2Token), user)
 }

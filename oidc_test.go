@@ -190,7 +190,8 @@ var _ = Describe("OIDCClient tests", func() {
 			Expect(client.config.ClientSecret).To(Equal(config.ClientSecret))
 			Expect(client.config.Endpoint).To(Equal(config.Endpoint))
 			Expect(client.config.RedirectUri).To(Equal(config.RedirectUri))
-			Expect(client.config.Scopes).To(Equal(config.Scopes))
+			Expect(client.config.Scopes).To(Equal([]string{"openid", "profile", "signicat.national_id"}))
+			Expect(config.Scopes).To(Equal([]string{"profile", "signicat.national_id"}))
 		})
 
 		It("fails to initialize client if discovery fails", func() {
@@ -230,7 +231,7 @@ var _ = Describe("OIDCClient tests", func() {
 			Expect(parsedUrl.Query().Get("redirect_uri")).To(Equal(config.RedirectUri))
 			Expect(parsedUrl.Query().Get("state")).To(Equal(state))
 			Expect(parsedUrl.Query().Get("response_type")).To(Equal("code"))
-			Expect(parsedUrl.Query().Get("scope")).To(Equal(strings.Join(config.Scopes, " ")))
+			Expect(parsedUrl.Query().Get("scope")).To(Equal("openid profile signicat.national_id"))
 			Expect(parsedUrl.Query().Get("acr_values")).To(Equal(options["acr_values"]))
 			Expect(parsedUrl.Query().Get("ui_locales")).To(Equal(options["ui_locales"]))
 			Expect(parsedUrl.Query().Get("client_id")).To(Equal(config.ClientId))
@@ -256,7 +257,7 @@ var _ = Describe("OIDCClient tests", func() {
 			Expect(parsedUrl.Query().Get("redirect_uri")).To(Equal(config.RedirectUri))
 			Expect(parsedUrl.Query().Get("state")).To(Equal(state))
 			Expect(parsedUrl.Query().Get("response_type")).To(Equal("code"))
-			Expect(parsedUrl.Query().Get("scope")).To(Equal(strings.Join(config.Scopes, " ")))
+			Expect(parsedUrl.Query().Get("scope")).To(Equal("openid profile signicat.national_id"))
 			Expect(parsedUrl.Query().Get("acr_values")).To(Equal(options["acr_values"]))
 			Expect(parsedUrl.Query().Get("ui_locales")).To(Equal(options["ui_locales"]))
 			Expect(parsedUrl.Query().Get("client_id")).To(Equal(config.ClientId))
@@ -718,6 +719,17 @@ var _ = Describe("OIDCClient tests", func() {
 			Expect(userInfo.GivenName).To(Equal("Väinö"))
 			Expect(userInfo.Locale).To(Equal("FI"))
 			Expect(userInfo.FamilyName).To(Equal("Tunnistus"))
+		})
+
+		It("fails when destination is not a pointer", func() {
+			ctx := context.Background()
+			client := Must(NewClient(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config))
+
+			var userInfo user
+			oauth2Token := oauth2.Token{}
+			err := client.UserInfo(oauth2.StaticTokenSource(&oauth2Token), userInfo)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("unable to marshal claims"))
 		})
 
 		It("fails when userinfo endpoint fails to return user info", func() {
@@ -1356,9 +1368,50 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			decryptedPayload, err := parsedJWE.Decrypt(remoteEncKey)
 			Expect(err).To(BeNil())
 
-			expectedScope := strings.Join(config.Scopes, " ")
+			expectedScope := "openid profile signicat.national_id"
 			expectedRequestObject := fmt.Sprintf(`{"acr_values":"%s","client_id":"%s","redirect_uri":"%s","response_type":"code","scope":"%s","state":"%s","ui_locales":"en"}`, acrValues, config.ClientId, config.RedirectUri, expectedScope, state)
 			Expect(decryptedPayload).To(Equal([]byte(expectedRequestObject)))
+			Expect(opts).To(Equal(map[string]any{
+				"acr_values": acrValues,
+				"ui_locales": "en",
+			}))
+		})
+
+		It("handles nil options without panicking", func() {
+			ctx := context.Background()
+			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
+			Expect(err).To(BeNil())
+
+			state := generateId()
+			authURL, err := client.AuthRequestURL(state, nil)
+			Expect(err).To(BeNil())
+
+			parsedURL, err := url.Parse(authURL)
+			Expect(err).To(BeNil())
+			parsedJWE, err := jose.ParseEncrypted(parsedURL.Query().Get("request"))
+			Expect(err).To(BeNil())
+
+			decryptedPayload, err := parsedJWE.Decrypt(remoteEncKey)
+			Expect(err).To(BeNil())
+
+			expectedRequestObject := fmt.Sprintf(`{"client_id":"%s","redirect_uri":"%s","response_type":"code","scope":"openid profile signicat.national_id","state":"%s"}`, config.ClientId, config.RedirectUri, state)
+			Expect(decryptedPayload).To(Equal([]byte(expectedRequestObject)))
+		})
+
+		It("preserves existing query parameters on authorization endpoint URL", func() {
+			ctx := context.Background()
+			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
+			Expect(err).To(BeNil())
+			client.oauth2Config.Endpoint.AuthURL = "https://example.com/oidc/authorize?prompt=login"
+
+			state := generateId()
+			authURL, err := client.AuthRequestURL(state, nil)
+			Expect(err).To(BeNil())
+
+			parsedURL, err := url.Parse(authURL)
+			Expect(err).To(BeNil())
+			Expect(parsedURL.Query().Get("prompt")).To(Equal("login"))
+			Expect(parsedURL.Query().Get("request")).NotTo(BeEmpty())
 		})
 
 		It("fails when provider encryption key is not available", func() {
