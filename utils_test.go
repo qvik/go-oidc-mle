@@ -6,7 +6,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -218,6 +219,37 @@ var _ = Describe("utils tests", func() {
 			_, err := selectRequestObjectEnc([]string{"UNSUPPORTED-ENC"})
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("no supported request object content encryption algorithm"))
+		})
+	})
+
+	Describe("JOSE algorithm allowlists", func() {
+		It("rejects PBES2 key encryption algorithms", func() {
+			encrypter, err := jose.NewEncrypter(
+				jose.A128GCM,
+				jose.Recipient{Algorithm: jose.PBES2_HS256_A128KW, Key: "password"},
+				nil,
+			)
+			Expect(err).To(BeNil())
+			obj, err := encrypter.Encrypt([]byte("secret"))
+			Expect(err).To(BeNil())
+			compact, err := obj.CompactSerialize()
+			Expect(err).To(BeNil())
+
+			_, err = jose.ParseEncrypted(compact, allowedKeyAlgorithms, allowedContentEncryptions)
+			Expect(err).NotTo(BeNil())
+		})
+
+		It("rejects symmetric HMAC JWT signature algorithms", func() {
+			signer, err := jose.NewSigner(
+				jose.SigningKey{Algorithm: jose.HS256, Key: make([]byte, 32)},
+				nil,
+			)
+			Expect(err).To(BeNil())
+			token, err := jwt.Signed(signer).Claims(jwt.Claims{Subject: "user"}).Serialize()
+			Expect(err).To(BeNil())
+
+			_, err = jwt.ParseSigned(token, allowedSignatureAlgorithms)
+			Expect(err).NotTo(BeNil())
 		})
 	})
 })

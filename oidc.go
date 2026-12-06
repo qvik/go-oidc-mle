@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/go-jose/go-jose/v3"
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"golang.org/x/oauth2"
 )
 
@@ -312,7 +312,7 @@ func (o *OIDCClientEncrypted) Exchange(code string, options map[string]string) (
 		return nil, errors.New("no id_token field in oauth2 token")
 	}
 
-	parsedJWE, err := jose.ParseEncrypted(rawIDToken)
+	parsedJWE, err := jose.ParseEncrypted(rawIDToken, allowedKeyAlgorithms, allowedContentEncryptions)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse encrypted id_token: %w", err)
 	}
@@ -388,14 +388,23 @@ func (o *OIDCClientEncrypted) UserInfo(tokenSource oauth2.TokenSource, destinati
 		return fmt.Errorf("unable to fetch user info, received status: %s", response.Status)
 	}
 
-	webToken, err := jwt.ParseSignedAndEncrypted(string(body))
+	encryptedJWE, err := jose.ParseEncryptedCompact(string(body), allowedKeyAlgorithms, allowedContentEncryptions)
 	if err != nil {
 		return fmt.Errorf("unable to parse encrypted response: %w", err)
 	}
+	contentType, _ := encryptedJWE.Header.ExtraHeaders[jose.HeaderContentType].(string)
+	if strings.ToUpper(contentType) != "JWT" {
+		return fmt.Errorf("unable to parse encrypted response: %w", jwt.ErrInvalidContentType)
+	}
 
-	decryptedData, err := webToken.Decrypt(o.decryptionKey)
+	decryptedPayload, err := encryptedJWE.Decrypt(o.decryptionKey)
 	if err != nil {
 		return fmt.Errorf("unable to decrypt payload: %w", err)
+	}
+
+	decryptedData, err := jwt.ParseSigned(string(decryptedPayload), allowedSignatureAlgorithms)
+	if err != nil {
+		return fmt.Errorf("unable to parse signed response: %w", err)
 	}
 
 	if len(decryptedData.Headers) == 0 {

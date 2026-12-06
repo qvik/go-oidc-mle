@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-jose/go-jose/v3"
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"golang.org/x/oauth2"
@@ -1227,7 +1227,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
 
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("go-jose/go-jose: unknown json web key type 'INVALID_TYPE'"))
+			Expect(err.Error()).To(Equal("go-jose/go-jose: unsupported key type/format"))
 			Expect(client).To(BeNil())
 		})
 
@@ -1271,7 +1271,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			client, err := NewClientMLE(context.WithValue(ctx, oauth2.HTTPClient, mockClient), &config)
 
 			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(Equal("unable to unmarshal keys: go-jose/go-jose: unknown json web key type 'RSA1'"))
+			Expect(err.Error()).To(Equal("unable to unmarshal keys: go-jose/go-jose: unsupported key type/format"))
 			Expect(client).To(BeNil())
 		})
 	})
@@ -1378,7 +1378,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			// TODO: For now we just decrypt the payload and check that the content is correct as mocking the
 			//      jose.JSONWebEncryption is not straightforward due to random iv etc. being private fields.
 			parts := strings.Split(url, "=")
-			parsedJWE, err := jose.ParseEncrypted(parts[1])
+			parsedJWE, err := jose.ParseEncrypted(parts[1], allowedKeyAlgorithms, allowedContentEncryptions)
 			Expect(err).To(BeNil())
 
 			decryptedPayload, err := parsedJWE.Decrypt(remoteEncKey)
@@ -1404,7 +1404,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 
 			parsedURL, err := url.Parse(authURL)
 			Expect(err).To(BeNil())
-			parsedJWE, err := jose.ParseEncrypted(parsedURL.Query().Get("request"))
+			parsedJWE, err := jose.ParseEncrypted(parsedURL.Query().Get("request"), allowedKeyAlgorithms, allowedContentEncryptions)
 			Expect(err).To(BeNil())
 
 			decryptedPayload, err := parsedJWE.Decrypt(remoteEncKey)
@@ -1451,7 +1451,7 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 			Expect(json.Unmarshal(headerBytes, &header)).To(BeNil())
 			Expect(header["enc"]).To(Equal("A256GCM"))
 
-			parsedJWE, err := jose.ParseEncrypted(rawRequest)
+			parsedJWE, err := jose.ParseEncrypted(rawRequest, allowedKeyAlgorithms, allowedContentEncryptions)
 			Expect(err).To(BeNil())
 			_, err = parsedJWE.Decrypt(remoteEncKey)
 			Expect(err).To(BeNil())
@@ -3266,7 +3266,7 @@ func buildSignedJWTToken(key *rsa.PrivateKey, keyId string, claims any) (string,
 	rsaSigner, err := jose.NewSigner(signingKey, &signerOpts)
 	Expect(err).To(BeNil())
 
-	return jwt.Signed(rsaSigner).Claims(claims).CompactSerialize()
+	return jwt.Signed(rsaSigner).Claims(claims).Serialize()
 }
 
 func generateId() string {

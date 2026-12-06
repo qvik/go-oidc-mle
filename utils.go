@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
 )
 
 // contextKey is a custom type for context keys to avoid collisions.
@@ -76,7 +76,27 @@ func addOpenIdToScope(scope []string) []string {
 	return append([]string{scopeOpenID}, scope...)
 }
 
-var preferredRequestObjectEncAlgs = []jose.ContentEncryption{
+// allowedKeyAlgorithms excludes PBES2 (DoS vector) and RSA1_5 (rejected by
+// go-jose/v4 JWT parsing due to padding oracle risks).
+var allowedKeyAlgorithms = []jose.KeyAlgorithm{
+	jose.RSA_OAEP,
+	jose.RSA_OAEP_256,
+	jose.A128KW,
+	jose.A192KW,
+	jose.A256KW,
+	jose.DIRECT,
+	jose.ECDH_ES,
+	jose.ECDH_ES_A128KW,
+	jose.ECDH_ES_A192KW,
+	jose.ECDH_ES_A256KW,
+	jose.A128GCMKW,
+	jose.A192GCMKW,
+	jose.A256GCMKW,
+}
+
+// allowedContentEncryptions lists supported JWE content encryption algorithms
+// in preference order.
+var allowedContentEncryptions = []jose.ContentEncryption{
 	jose.A256CBC_HS512,
 	jose.A256GCM,
 	jose.A192CBC_HS384,
@@ -85,11 +105,26 @@ var preferredRequestObjectEncAlgs = []jose.ContentEncryption{
 	jose.A128GCM,
 }
 
+// allowedSignatureAlgorithms excludes symmetric HMAC algorithms to prevent
+// asymmetric-to-HMAC key confusion.
+var allowedSignatureAlgorithms = []jose.SignatureAlgorithm{
+	jose.RS256,
+	jose.RS384,
+	jose.RS512,
+	jose.ES256,
+	jose.ES384,
+	jose.ES512,
+	jose.PS256,
+	jose.PS384,
+	jose.PS512,
+	jose.EdDSA,
+}
+
 func selectRequestObjectEnc(supported []string) (jose.ContentEncryption, error) {
 	if len(supported) == 0 {
 		return jose.A256CBC_HS512, nil
 	}
-	for _, alg := range preferredRequestObjectEncAlgs {
+	for _, alg := range allowedContentEncryptions {
 		if slices.Contains(supported, string(alg)) {
 			return alg, nil
 		}
