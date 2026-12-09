@@ -18,7 +18,9 @@ import (
 )
 
 // RemoteKeyStore stores an OIDC provider's JWKs and caches them for the duration
-// specified in the cache-control header. Keys are refreshed upon expiry.
+// specified in the cache-control header. Keys are refreshed upon expiry, and
+// when a requested key is not in the cache (e.g. after the provider rotates
+// its keys).
 type RemoteKeyStore struct {
 	keys    []jose.JSONWebKey
 	jwksURI string
@@ -59,33 +61,55 @@ func (r *RemoteKeyStore) ById(ctx context.Context, kid string) (*jose.JSONWebKey
 }
 
 // find refreshes the keys if needed and returns the first key matching match.
+// If no cached key matches, the keys are fetched again once before giving up,
+// so keys the provider has rotated in before the cache expires are found.
 // The returned key is a copy, so it stays valid after the next refresh.
 func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	if err := r.refreshIfExpiring(ctx); err != nil {
+	refreshed, err := r.refreshIfExpiring(ctx)
+	if err != nil {
 		return nil, err
 	}
 
-	for i := range r.keys {
-		if match(r.keys[i]) {
-			key := r.keys[i]
-			return &key, nil
+	if key, ok := r.lookup(match); ok {
+		return key, nil
+	}
+
+	if !refreshed {
+		if err := r.updateKeys(ctx); err != nil {
+			return nil, err
+		}
+		if key, ok := r.lookup(match); ok {
+			return key, nil
 		}
 	}
 
 	return nil, errors.New("key not found")
 }
 
+// lookup returns a copy of the first cached key matching match. The caller
+// must hold r.mutex.
+func (r *RemoteKeyStore) lookup(match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, bool) {
+	for i := range r.keys {
+		if match(r.keys[i]) {
+			key := r.keys[i]
+			return &key, true
+		}
+	}
+	return nil, false
+}
+
 // refreshIfExpiring refreshes the cached keys if they expire within the next
-// 10 minutes. The caller must hold r.mutex.
-func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) error {
+// 10 minutes and reports whether a refresh happened. The caller must hold
+// r.mutex.
+func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) (bool, error) {
 	tenMinutesFromNow := time.Now().UTC().Add(10 * time.Minute)
 	if tenMinutesFromNow.After(r.expiry) {
-		return r.updateKeys(ctx)
+		return true, r.updateKeys(ctx)
 	}
-	return nil
+	return false, nil
 }
 
 // updateKeys updates the keys and expiration in RemoteKeyStore. The caller
