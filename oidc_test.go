@@ -2656,6 +2656,50 @@ var _ = Describe("OIDCClientEncrypted tests", func() {
 				Expect(userInfo.FamilyName).To(Equal(userInfoClaims.FamilyName))
 			})
 
+			It("fetches the user info after the provider rotates its signing key", func() {
+				oldSignKeyJwk := &jose.JSONWebKey{
+					Key:       testWrongKey.Public(),
+					KeyID:     generateId(),
+					Algorithm: "RS256",
+					Use:       "sig",
+				}
+				oldSignKeyMarshaled, err := oldSignKeyJwk.MarshalJSON()
+				Expect(err).To(BeNil())
+
+				rotated := false
+				mockClient = newMockClient(func(req *http.Request) (*http.Response, error) {
+					headers := http.Header{
+						"Content-Type": {"application/json"},
+					}
+					switch req.URL.Path {
+					case "/oidc/.well-known/openid-configuration":
+						return newMockResponse(http.StatusOK, headers, openidConfiguration), nil
+					case "/oidc/jwks.json":
+						headers.Set("Cache-Control", "max-age=3600")
+						signKey := oldSignKeyMarshaled
+						if rotated {
+							signKey = remoteSignKeyMarshaled
+						}
+						body := fmt.Sprintf(`{"keys":[%s, %s]}`, signKey, remoteEncKeyMarshaled)
+						return newMockResponse(http.StatusOK, headers, body), nil
+					case "/oidc/userinfo":
+						return newMockResponse(http.StatusOK, headers, serializedUserInfoToken), nil
+					default:
+						return newMockResponse(http.StatusNotFound, headers, `{"error":"invalid path"}`), nil
+					}
+				})
+				contextWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				client := Must(NewClientMLE(contextWithClient, &config))
+
+				rotated = true
+
+				var userInfo user
+				err = client.UserInfo(contextWithClient, oauth2.StaticTokenSource(&oauth2.Token{}), &userInfo)
+				Expect(err).To(BeNil())
+				Expect(userInfo.Subject).To(Equal(userInfoClaims.Subject))
+				Expect(userInfo.Name).To(Equal(userInfoClaims.Name))
+			})
+
 			It("fails when userinfo endpoint responds with HTTP 500", func() {
 				mockClient = newMockClient(func(req *http.Request) (*http.Response, error) {
 					headers := http.Header{

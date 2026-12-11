@@ -193,6 +193,32 @@ var _ = Describe("Jwks tests", func() {
 				Expect(actualSignKey).To(BeNil())
 			})
 
+			It("refetches the keys if no cached key has the requested use", func() {
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
+					if numberOfCalls > 1 {
+						body = fmt.Sprintf(`{"keys":[%s, %s]}`, signKeyMarshaled, encKeyMarshaled)
+					}
+					headers := http.Header{
+						"Content-Type":  {"application/json"},
+						"Cache-Control": {"max-age=3600"},
+					}
+					return newMockResponse(http.StatusOK, headers, body), nil
+				})
+
+				ctx := context.Background()
+				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+
+				actualEncKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
+				Expect(err).To(BeNil())
+				Expect(actualEncKey.KeyID).To(Equal(encKeyId))
+				Expect(numberOfCalls).To(Equal(2))
+			})
+
 			It("returns an error if updateKeys fails during refresh", func() {
 				body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
 				numberOfCalls := 0
@@ -306,6 +332,115 @@ var _ = Describe("Jwks tests", func() {
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(Equal("key not found"))
 				Expect(actualSignKey).To(BeNil())
+			})
+
+			It("refetches the keys if the key id is not cached", func() {
+				rotatedKeyId := generateId()
+				rotatedKeyJwk := *signKeyJwk
+				rotatedKeyJwk.KeyID = rotatedKeyId
+				rotatedKeyMarshaled, err := rotatedKeyJwk.MarshalJSON()
+				Expect(err).To(BeNil())
+
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
+					if numberOfCalls > 1 {
+						body = fmt.Sprintf(`{"keys":[%s]}`, rotatedKeyMarshaled)
+					}
+					headers := http.Header{
+						"Content-Type":  {"application/json"},
+						"Cache-Control": {"max-age=3600"},
+					}
+					return newMockResponse(http.StatusOK, headers, body), nil
+				})
+
+				ctx := context.Background()
+				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+
+				actualSignKey, err := remoteKeys.ById(ctxWithClient, rotatedKeyId)
+				Expect(err).To(BeNil())
+				Expect(actualSignKey.KeyID).To(Equal(rotatedKeyId))
+				Expect(numberOfCalls).To(Equal(2))
+
+				_, err = remoteKeys.ById(ctxWithClient, rotatedKeyId)
+				Expect(err).To(BeNil())
+				Expect(numberOfCalls).To(Equal(2))
+			})
+
+			It("refetches the keys only once per lookup if the key id stays unknown", func() {
+				body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					headers := http.Header{
+						"Content-Type":  {"application/json"},
+						"Cache-Control": {"max-age=3600"},
+					}
+					return newMockResponse(http.StatusOK, headers, body), nil
+				})
+
+				ctx := context.Background()
+				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+
+				_, err = remoteKeys.ById(ctxWithClient, generateId())
+				Expect(err).To(MatchError("key not found"))
+				Expect(numberOfCalls).To(Equal(2))
+			})
+
+			It("does not refetch the keys again if they were just refreshed on expiry", func() {
+				body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					headers := http.Header{
+						"Content-Type": {"application/json"},
+					}
+					return newMockResponse(http.StatusOK, headers, body), nil
+				})
+
+				ctx := context.Background()
+				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+
+				_, err = remoteKeys.ById(ctxWithClient, generateId())
+				Expect(err).To(MatchError("key not found"))
+				Expect(numberOfCalls).To(Equal(2))
+			})
+
+			It("returns an error and keeps the cached keys if the refetch fails", func() {
+				body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					if numberOfCalls > 1 {
+						return nil, errors.New("network error")
+					}
+					headers := http.Header{
+						"Content-Type":  {"application/json"},
+						"Cache-Control": {"max-age=3600"},
+					}
+					return newMockResponse(http.StatusOK, headers, body), nil
+				})
+
+				ctx := context.Background()
+				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
+				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+
+				_, err = remoteKeys.ById(ctxWithClient, generateId())
+				Expect(err).NotTo(BeNil())
+				Expect(err.Error()).To(ContainSubstring("unable to fetch keys"))
+
+				actualSignKey, err := remoteKeys.ById(ctxWithClient, signKeyId)
+				Expect(err).To(BeNil())
+				Expect(actualSignKey.KeyID).To(Equal(signKeyId))
+				Expect(numberOfCalls).To(Equal(2))
 			})
 
 			It("returns an error if updateKeys fails during refresh", func() {
