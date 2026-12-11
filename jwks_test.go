@@ -172,28 +172,7 @@ var _ = Describe("Jwks tests", func() {
 				Expect(numberOfCalls).To(Equal(1))
 			})
 
-			It("returns an error if key cannot be found", func() {
-				body := fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)
-				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
-					headers := http.Header{
-						"Content-Type":  {"application/json"},
-						"Cache-Control": {"max-age=3600"},
-					}
-					return newMockResponse(http.StatusOK, headers, body), nil
-				})
-
-				ctx := context.Background()
-				ctxWithClient := context.WithValue(ctx, oauth2.HTTPClient, mockClient)
-				remoteKeys, err := NewRemoteKeyStore(ctxWithClient, uri)
-				Expect(err).To(BeNil())
-
-				actualSignKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
-				Expect(err).NotTo(BeNil())
-				Expect(err.Error()).To(Equal("key not found"))
-				Expect(actualSignKey).To(BeNil())
-			})
-
-			It("refetches the keys if no cached key has the requested use", func() {
+			It("returns an error without refetching if key cannot be found", func() {
 				numberOfCalls := 0
 				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
 					numberOfCalls++
@@ -214,9 +193,9 @@ var _ = Describe("Jwks tests", func() {
 				Expect(err).To(BeNil())
 
 				actualEncKey, err := remoteKeys.ByUse(ctxWithClient, "enc")
-				Expect(err).To(BeNil())
-				Expect(actualEncKey.KeyID).To(Equal(encKeyId))
-				Expect(numberOfCalls).To(Equal(2))
+				Expect(err).To(MatchError("key not found"))
+				Expect(actualEncKey).To(BeNil())
+				Expect(numberOfCalls).To(Equal(1))
 			})
 
 			It("returns an error if updateKeys fails during refresh", func() {
@@ -468,6 +447,66 @@ var _ = Describe("Jwks tests", func() {
 				_, err = remoteKeys.ById(ctxWithClient, signKeyId)
 				Expect(err).NotTo(BeNil())
 				Expect(err.Error()).To(ContainSubstring("unable to fetch keys"))
+			})
+		})
+
+		Context("when the provider hangs", func() {
+			var (
+				remoteKeys    *RemoteKeyStore
+				ctxWithClient context.Context
+			)
+
+			BeforeEach(func() {
+				numberOfCalls := 0
+				mockClient := newMockClient(func(req *http.Request) (*http.Response, error) {
+					numberOfCalls++
+					if numberOfCalls > 1 {
+						<-req.Context().Done()
+						return nil, req.Context().Err()
+					}
+					headers := http.Header{
+						"Content-Type":  {"application/json"},
+						"Cache-Control": {"max-age=3600"},
+					}
+					return newMockResponse(http.StatusOK, headers, fmt.Sprintf(`{"keys":[%s]}`, signKeyMarshaled)), nil
+				})
+
+				lookupCtx, cancel := context.WithCancel(context.Background())
+				DeferCleanup(cancel)
+				ctxWithClient = context.WithValue(lookupCtx, oauth2.HTTPClient, mockClient)
+				var err error
+				remoteKeys, err = NewRemoteKeyStore(ctxWithClient, uri)
+				Expect(err).To(BeNil())
+				remoteKeys.fetchTimeout = 10 * time.Millisecond
+			})
+
+			lookupErr := func(lookup func() error) <-chan error {
+				errs := make(chan error, 1)
+				go func() {
+					defer GinkgoRecover()
+					errs <- lookup()
+				}()
+				return errs
+			}
+
+			It("times out the refetch of an uncached key id", func() {
+				errs := lookupErr(func() error {
+					_, err := remoteKeys.ById(ctxWithClient, generateId())
+					return err
+				})
+				Eventually(errs).Should(Receive(MatchError(context.DeadlineExceeded)))
+			})
+
+			It("times out the refresh of expiring keys", func() {
+				remoteKeys.mutex.Lock()
+				remoteKeys.expiry = time.Now()
+				remoteKeys.mutex.Unlock()
+
+				errs := lookupErr(func() error {
+					_, err := remoteKeys.ByUse(ctxWithClient, "sig")
+					return err
+				})
+				Eventually(errs).Should(Receive(MatchError(context.DeadlineExceeded)))
 			})
 		})
 

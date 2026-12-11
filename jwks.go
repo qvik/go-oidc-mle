@@ -19,14 +19,19 @@ import (
 
 // RemoteKeyStore stores an OIDC provider's JWKs and caches them for the duration
 // specified in the cache-control header. Keys are refreshed upon expiry, and
-// when a requested key is not in the cache (e.g. after the provider rotates
+// when a requested key id is not in the cache (e.g. after the provider rotates
 // its keys).
 type RemoteKeyStore struct {
-	keys    []jose.JSONWebKey
-	jwksURI string
-	expiry  time.Time
-	mutex   sync.Mutex
+	keys         []jose.JSONWebKey
+	jwksURI      string
+	expiry       time.Time
+	fetchTimeout time.Duration
+	mutex        sync.Mutex
 }
+
+// defaultFetchTimeout bounds a key refresh, so a slow provider cannot stall
+// lookups waiting on r.mutex when the HTTP client has no timeout.
+const defaultFetchTimeout = 10 * time.Second
 
 // NewRemoteKeyStore fetches and caches the provider's JWKS from jwksURI.
 func NewRemoteKeyStore(ctx context.Context, jwksURI string) (*RemoteKeyStore, error) {
@@ -51,20 +56,22 @@ func (r *RemoteKeyStore) Expiry() time.Time {
 // ByUse returns a key from RemoteKeyStore by use. If the keystore contains
 // multiple keys with same use then first key will be returned.
 func (r *RemoteKeyStore) ByUse(ctx context.Context, use string) (*jose.JSONWebKey, error) {
-	return r.find(ctx, func(key jose.JSONWebKey) bool { return key.Use == use })
+	return r.find(ctx, false, func(key jose.JSONWebKey) bool { return key.Use == use })
 }
 
 // ById returns a key from RemoteKeyStore by key id. If the RemoteKeyStore
 // contains multiple keys with same id then first matching key is returned.
+// If the key id is not cached, the keys are fetched again once.
 func (r *RemoteKeyStore) ById(ctx context.Context, kid string) (*jose.JSONWebKey, error) {
-	return r.find(ctx, func(key jose.JSONWebKey) bool { return key.KeyID == kid })
+	return r.find(ctx, true, func(key jose.JSONWebKey) bool { return key.KeyID == kid })
 }
 
 // find refreshes the keys if needed and returns the first key matching match.
-// If no cached key matches, the keys are fetched again once before giving up,
-// so keys the provider has rotated in before the cache expires are found.
+// If refetchOnMiss is set and no cached key matches, the keys are fetched
+// again once before giving up, so keys the provider has rotated in before the
+// cache expires are found.
 // The returned key is a copy, so it stays valid after the next refresh.
-func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, error) {
+func (r *RemoteKeyStore) find(ctx context.Context, refetchOnMiss bool, match func(jose.JSONWebKey) bool) (*jose.JSONWebKey, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
@@ -77,7 +84,7 @@ func (r *RemoteKeyStore) find(ctx context.Context, match func(jose.JSONWebKey) b
 		return key, nil
 	}
 
-	if !refreshed {
+	if refetchOnMiss && !refreshed {
 		if err := r.updateKeys(ctx); err != nil {
 			return nil, err
 		}
@@ -115,6 +122,12 @@ func (r *RemoteKeyStore) refreshIfExpiring(ctx context.Context) (bool, error) {
 // updateKeys updates the keys and expiration in RemoteKeyStore. The caller
 // must hold r.mutex.
 func (r *RemoteKeyStore) updateKeys(ctx context.Context) error {
+	timeout := r.fetchTimeout
+	if timeout <= 0 {
+		timeout = defaultFetchTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	keys, expiry, err := fetchKeys(ctx, r.jwksURI)
 	if err != nil {
 		return err
